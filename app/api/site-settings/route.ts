@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { revalidatePath } from 'next/cache';
 import { getSiteSettingsServer, updateSiteSettingsServer } from '@/lib/db.server';
 import { checkRateLimit, logAdminAudit, verifyAdminAuth } from '@/lib/adminAuth';
 
@@ -30,6 +31,10 @@ export async function PUT(request: NextRequest) {
   try {
     const body = await request.json();
     const updated = await updateSiteSettingsServer(body);
+    revalidatePath('/', 'layout');
+    revalidatePath('/');
+    revalidatePath('/contact-us');
+    revalidatePath('/faqs');
     await logAdminAudit({
       action: 'update_site_settings',
       identity: auth.identity,

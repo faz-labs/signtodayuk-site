@@ -18,14 +18,20 @@ import {
   Star,
   BookOpen,
   GearSix,
+  ListBullets,
+  FileText,
+  Question,
 } from '@phosphor-icons/react';
 
 export type CMSTab =
   | 'overview'
+  | 'navigation'
   | 'categories'
   | 'products'
   | 'sections'
   | 'banners'
+  | 'pages'
+  | 'faqs'
   | 'artwork-guides'
   | 'inquiries'
   | 'reviews'
@@ -66,6 +72,12 @@ export function CMSSidebar({
       badge: null,
     },
     {
+      id: 'navigation' as const,
+      label: 'Navigation & Menus',
+      icon: ListBullets,
+      badge: null,
+    },
+    {
       id: 'categories' as const,
       label: 'Categories',
       icon: Stack,
@@ -90,8 +102,20 @@ export function CMSSidebar({
       badge: null,
     },
     {
+      id: 'pages' as const,
+      label: 'Pages & Artwork Hub',
+      icon: FileText,
+      badge: null,
+    },
+    {
+      id: 'faqs' as const,
+      label: 'FAQs',
+      icon: Question,
+      badge: null,
+    },
+    {
       id: 'artwork-guides' as const,
-      label: 'Artwork Guides',
+      label: 'Setup Guides',
       icon: BookOpen,
       badge: artworkGuidesCount > 0 ? artworkGuidesCount : null,
       badgeColor: 'bg-[#012169] text-white',

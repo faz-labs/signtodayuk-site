@@ -52,7 +52,17 @@ service cloud.firestore {
       allow write: if isAdmin();
     }
 
-    match /posts/{postId} {
+    match /navigation/{navId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    match /faqs/{faqId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    match /pages/{pageId} {
       allow read: if true;
       allow write: if isAdmin();
     }

@@ -344,7 +344,7 @@ export function SiteSettingsManager() {
           </div>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-2">
           <div>
             <label className="block text-xs font-bold text-slate-700 mb-1">Logo URL (SVG/PNG)</label>
             <div className="flex gap-2">
@@ -376,6 +376,79 @@ export function SiteSettingsManager() {
                 />
               </label>
             </div>
+          </div>
+          <div>
+            <label className="block text-xs font-bold text-slate-700 mb-1">Sticky Nav Icon URL (Square)</label>
+            <div className="flex gap-2">
+              <input
+                type="text"
+                value={settings.logoIconUrl || ''}
+                onChange={(e) => setSettings({ ...settings, logoIconUrl: e.target.value })}
+                placeholder="https://..."
+                className="flex-1 h-10 px-3 rounded-xl border border-slate-200 text-xs"
+              />
+              <label className="inline-flex items-center px-3 h-10 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-bold cursor-pointer">
+                <UploadSimple className="h-4 w-4 mr-1" />
+                Upload
+                <input
+                  type="file"
+                  accept="image/*"
+                  className="hidden"
+                  onChange={async (e) => {
+                    const f = e.target.files?.[0];
+                    if (!f) return;
+                    try {
+                      const url = await uploadSingleImage(f);
+                      setSettings((prev) => ({ ...prev, logoIconUrl: url }));
+                      showToast('success', 'Sticky icon uploaded.');
+                    } catch (err: any) {
+                      showToast('error', err.message);
+                    }
+                  }}
+                />
+              </label>
+            </div>
+          </div>
+          <div>
+            <label className="block text-xs font-bold text-slate-700 mb-1">Brand Accent Colour</label>
+            <div className="flex items-center gap-2">
+              <input
+                type="color"
+                value={settings.accentColour && /^#[0-9a-fA-F]{6}$/.test(settings.accentColour) ? settings.accentColour : '#ff8a14'}
+                onChange={(e) => setSettings({ ...settings, accentColour: e.target.value })}
+                className="h-10 w-12 p-1 rounded-xl border border-slate-200 cursor-pointer"
+              />
+              <input
+                type="text"
+                value={settings.accentColour || ''}
+                onChange={(e) => setSettings({ ...settings, accentColour: e.target.value })}
+                placeholder="#ff8a14"
+                className="flex-1 h-10 px-3 rounded-xl border border-slate-200 text-xs font-mono"
+              />
+            </div>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-1">
+          <div>
+            <label className="block text-xs font-bold text-slate-700 mb-1">Google Maps Embed URL (Contact page)</label>
+            <input
+              type="text"
+              value={settings.mapEmbedUrl || ''}
+              onChange={(e) => setSettings({ ...settings, mapEmbedUrl: e.target.value })}
+              placeholder="Optional iframe src (auto-generated from address/coords if blank)"
+              className="w-full h-10 px-3 rounded-xl border border-slate-200 text-xs"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-bold text-slate-700 mb-1">Bank Holidays Note</label>
+            <input
+              type="text"
+              value={settings.bankHolidayNote || ''}
+              onChange={(e) => setSettings({ ...settings, bankHolidayNote: e.target.value })}
+              placeholder="e.g. Closed on UK Bank Holidays"
+              className="w-full h-10 px-3 rounded-xl border border-slate-200 text-xs"
+            />
           </div>
           <div>
             <label className="block text-xs font-bold text-slate-700 mb-1">Announcement Banner (optional)</label>
@@ -498,18 +571,10 @@ export function SiteSettingsManager() {
           <label className="flex items-center gap-2 text-xs font-bold text-slate-700 cursor-pointer">
             <input
               type="checkbox"
-              checked={Boolean(settings.showBlogInFooter)}
-              onChange={(e) => setSettings({ ...settings, showBlogInFooter: e.target.checked })}
-            />
-            Show &quot;From Our Blog&quot; in footer
-          </label>
-          <label className="flex items-center gap-2 text-xs font-bold text-slate-700 cursor-pointer">
-            <input
-              type="checkbox"
               checked={Boolean(settings.showPaymentLogos)}
               onChange={(e) => setSettings({ ...settings, showPaymentLogos: e.target.checked })}
             />
-            Show payment logos in footer (Phase 2)
+            Show payment logos in footer (Phase 2 — otherwise shows Contact &amp; Opening Hours)
           </label>
         </div>
       </div>

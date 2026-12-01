@@ -648,9 +648,14 @@ export function ArtworkGuideManager({ initialGuides = [], onRefreshData }: Artwo
                             body: fd,
                           });
                           const data = await res.json();
-                          if (res.ok && data.urls?.[0]) {
+                          if (!res.ok) {
+                            throw new Error(data.error || 'Image upload failed.');
+                          }
+                          if (data.urls?.[0]) {
                             setImageUrl(data.urls[0]);
                           }
+                        } catch (err: any) {
+                          alert(err?.message || 'Image upload failed.');
                         } finally {
                           setIsUploadingImg(false);
                         }

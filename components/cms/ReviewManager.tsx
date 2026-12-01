@@ -515,26 +515,6 @@ export function ReviewManager({ initialReviews = [], onRefreshData }: ReviewMana
         </div>
 
         <div className="flex items-center gap-2 flex-wrap">
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => setIsGoogleSyncModalOpen(true)}
-            className="border-slate-300 hover:bg-slate-50 font-bold text-xs"
-          >
-            <span className="text-[#4285F4] font-black mr-1.5">G</span>
-            <span>Sync Google</span>
-          </Button>
-
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => setIsTrustpilotSyncModalOpen(true)}
-            className="border-slate-300 hover:bg-slate-50 font-bold text-xs"
-          >
-            <Star weight="fill" className="h-3.5 w-3.5 text-[#00b67a] mr-1.5" />
-            <span>Sync Trustpilot</span>
-          </Button>
-
           {reviews.some((r) => ['rev-1', 'rev-2', 'rev-3', 'rev-4', 'rev-5', 'rev-6'].includes(r.id)) && (
             <Button
               variant="outline"

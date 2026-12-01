@@ -46,8 +46,12 @@ async function hasAdminClaim(firebaseUser: FirebaseUser, forceRefresh = false): 
 }
 
 export async function getAdminAuthHeaders(forceRefresh = false): Promise<Record<string, string>> {
-  if (!auth?.currentUser) return {};
+  if (!auth) return {};
   try {
+    if (typeof auth.authStateReady === 'function') {
+      await auth.authStateReady();
+    }
+    if (!auth.currentUser) return {};
     const token = await auth.currentUser.getIdToken(forceRefresh);
     return token ? { Authorization: `Bearer ${token}` } : {};
   } catch {

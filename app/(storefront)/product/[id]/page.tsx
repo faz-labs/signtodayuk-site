@@ -2,9 +2,31 @@ import React from 'react';
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { getProductById, getProducts } from '@/lib/db.server';
+import { Product } from '@/lib/types';
 import { ProductDetailClient } from '@/components/storefront/ProductDetailClient';
 
 export const revalidate = 60;
+
+function pickRelated(product: Product, allProducts: Product[]): Product[] {
+  const others = allProducts.filter((p) => p.slug !== product.slug && p.id !== product.id);
+  if (Array.isArray(product.relatedProductIds) && product.relatedProductIds.length > 0) {
+    const idSet = new Set(product.relatedProductIds);
+    const explicit = others.filter((p) => (p.id && idSet.has(p.id)) || idSet.has(p.slug));
+    if (explicit.length > 0) return explicit.slice(0, 4);
+  }
+  return others
+    .filter((p) => p.category.toLowerCase() === product.category.toLowerCase())
+    .slice(0, 4);
+}
+
+function pickAlternatives(product: Product, allProducts: Product[]): Product[] {
+  const ids = product.alternatives?.productIds || [];
+  if (ids.length === 0) return [];
+  const idSet = new Set(ids);
+  return allProducts.filter(
+    (p) => (p.id && idSet.has(p.id)) || idSet.has(p.slug)
+  );
+}
 
 export async function generateMetadata({
   params,
@@ -18,7 +40,8 @@ export async function generateMetadata({
   }
   return {
     title: product.title,
-    description: product.strapline || product.description || `${product.title} — Sign Today`,
+    description:
+      product.tagline || product.strapline || product.description || `${product.title} — Sign Today`,
   };
 }
 
@@ -37,12 +60,11 @@ export default async function ProductDetailPage({
     notFound();
   }
 
-  const related = allProducts.filter(
-    (p) =>
-      p.slug !== product.slug &&
-      p.id !== product.id &&
-      p.category.toLowerCase() === product.category.toLowerCase()
+  return (
+    <ProductDetailClient
+      product={product}
+      relatedProducts={pickRelated(product, allProducts)}
+      alternativeProducts={pickAlternatives(product, allProducts)}
+    />
   );
-
-  return <ProductDetailClient product={product} relatedProducts={related} />;
 }

@@ -333,6 +333,9 @@ describe('Security Hardening Verification', () => {
     assert.equal(rules.includes('allow write: if true'), false);
     assert.match(rules, /match \/inquiries\/\{inquiryId\}[\s\S]*allow create: if false;/);
     assert.match(rules, /match \/admin_audit_logs\/\{logId\}[\s\S]*allow write: if false;/);
+    assert.match(rules, /match \/navigation\/\{navId\}[\s\S]*allow read: if true;[\s\S]*allow write: if isAdmin\(\);/);
+    assert.match(rules, /match \/faqs\/\{faqId\}[\s\S]*allow read: if true;[\s\S]*allow write: if isAdmin\(\);/);
+    assert.match(rules, /match \/pages\/\{pageId\}[\s\S]*allow read: if true;[\s\S]*allow write: if isAdmin\(\);/);
   });
 
   test('9. Deliberately invalid FIREBASE_ADMIN_* env never crashes lib/adminAuth import and returns 401/throws lazily', async () => {
@@ -378,5 +381,82 @@ describe('Security Hardening Verification', () => {
       new NextRequest('http://localhost:3000/api/landing-data')
     );
     assert.notEqual(getRes.status, 401);
+  });
+
+  test('11. normalizePrivateKey strips trailing .env comments and getS3Config accepts S3_BUCKET_NAME/NEXT_PUBLIC_CLOUDFRONT_DOMAIN', async () => {
+    const { normalizePrivateKey } = await import('@/lib/firebaseAdmin');
+    const { getS3Config } = await import('@/lib/s3');
+
+    const dirtyKey =
+      ' -----BEGIN PRIVATE KEY-----\\nMIIEvQIBADANBgkqhkiG9w0BAQ==\\n-----END PRIVATE KEY-----\\n               # full PEM incl. BEGIN/END lines, \\n escaped';
+    const cleaned = normalizePrivateKey(dirtyKey);
+    assert.equal(
+      cleaned,
+      '-----BEGIN PRIVATE KEY-----\nMIIEvQIBADANBgkqhkiG9w0BAQ==\n-----END PRIVATE KEY-----'
+    );
+
+    const origAwsBucket = process.env.AWS_S3_BUCKET_NAME;
+    const origFallbackBucket = process.env.S3_BUCKET_NAME;
+    const origAwsCf = process.env.AWS_CLOUDFRONT_DOMAIN;
+    const origPublicCf = process.env.NEXT_PUBLIC_CLOUDFRONT_DOMAIN;
+    const origKeyId = process.env.AWS_ACCESS_KEY_ID;
+    const origSecret = process.env.AWS_SECRET_ACCESS_KEY;
+    try {
+      delete process.env.AWS_S3_BUCKET_NAME;
+      delete process.env.AWS_CLOUDFRONT_DOMAIN;
+      process.env.AWS_ACCESS_KEY_ID = 'test-ak';
+      process.env.AWS_SECRET_ACCESS_KEY = 'test-sk';
+      process.env.S3_BUCKET_NAME = 'test-bucket-fallback';
+      process.env.NEXT_PUBLIC_CLOUDFRONT_DOMAIN = 'd111111abcdef8.cloudfront.net';
+
+      const cfg = getS3Config();
+      assert.equal(cfg.isConfigured, true);
+      assert.equal(cfg.bucketName, 'test-bucket-fallback');
+      assert.equal(cfg.cloudFrontDomain, 'd111111abcdef8.cloudfront.net');
+    } finally {
+      process.env.AWS_S3_BUCKET_NAME = origAwsBucket;
+      process.env.S3_BUCKET_NAME = origFallbackBucket;
+      process.env.AWS_CLOUDFRONT_DOMAIN = origAwsCf;
+      process.env.NEXT_PUBLIC_CLOUDFRONT_DOMAIN = origPublicCf;
+      process.env.AWS_ACCESS_KEY_ID = origKeyId;
+      process.env.AWS_SECRET_ACCESS_KEY = origSecret;
+    }
+  });
+
+  test('12. /api/admin/content and /api/admin/revalidate reject unauthenticated requests with 401', async () => {
+    const { GET: getContent, POST: postContent, DELETE: delContent } = await import(
+      '@/app/api/admin/content/route'
+    );
+    const { POST: postRevalidate } = await import('@/app/api/admin/revalidate/route');
+
+    const r1 = await getContent(
+      new NextRequest('http://localhost:3000/api/admin/content?collection=navigation', {
+        headers: { Cookie: 'cms_session=spoof' },
+      })
+    );
+    const r2 = await postContent(
+      new NextRequest('http://localhost:3000/api/admin/content', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Cookie: 'cms_session=spoof' },
+        body: JSON.stringify({ collection: 'faqs', item: { question: 'Test' } }),
+      })
+    );
+    const r3 = await delContent(
+      new NextRequest('http://localhost:3000/api/admin/content?collection=pages&id=about', {
+        method: 'DELETE',
+        headers: { Cookie: 'cms_session=spoof' },
+      })
+    );
+    const r4 = await postRevalidate(
+      new NextRequest('http://localhost:3000/api/admin/revalidate', {
+        method: 'POST',
+        headers: { Cookie: 'cms_session=spoof' },
+      })
+    );
+
+    assert.equal(r1.status, 401);
+    assert.equal(r2.status, 401);
+    assert.equal(r3.status, 401);
+    assert.equal(r4.status, 401);
   });
 });

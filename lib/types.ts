@@ -27,23 +27,61 @@ export interface PriceMatrixConfig {
 export type PricingMode = 'tiers' | 'matrix' | 'per_sqm' | 'variants';
 
 export interface PerSqmFinish {
+  id?: string;
   name: string;
   description?: string;
+  diagramUrl?: string;
+  imageUrl?: string;
+  surchargeType?: 'none' | 'per_sqm' | 'per_item' | 'percent';
+  surchargeValue?: number;
   surchargeGbp?: number;
   surchargePerSqm?: number;
-  imageUrl?: string;
+}
+
+export interface ProductOptionValue {
+  id: string;
+  label: string;
+}
+
+export interface ProductOptionGroup {
+  id: string;
+  label: string;
+  options: ProductOptionValue[];
+}
+
+export interface ProductGalleryItem {
+  url: string;
+  caption?: string;
+  variantId?: string;
+}
+
+export interface ProductContentSection {
+  title: string;
+  html: string;
+  order: number;
 }
 
 export interface ProductVariantItem {
+  id?: string;
   name: string;
   description?: string;
   priceGbp: number;
+  optionValues?: Record<string, string>;
+  tiers?: QuantityTier[];
   sizeLabel?: string;
   sku?: string;
+  isActive?: boolean;
+}
+
+export interface ProductSpecTable {
+  rows: string[];
+  values: Record<string, string[]>;
 }
 
 export interface ArtworkTemplateRow {
+  variantId?: string;
   variantName: string;
+  label?: string;
   indd?: string;
   ai?: string;
   eps?: string;
@@ -68,9 +106,14 @@ export interface Product {
   slug: string;
   description: string;
   strapline?: string;
+  tagline?: string;
   logoImageUrl?: string;
+  titleLogoUrl?: string;
   imageUrl: string;
   images?: string[];
+  gallery?: ProductGalleryItem[];
+  tileImageUrl?: string;
+  tileDescription?: string;
   price: number;
   discountedPrice?: number;
   category: ProductCategory;
@@ -79,17 +122,32 @@ export interface Product {
   pricingMode?: PricingMode;
   pricePerSqm?: number;
   minChargeGbp?: number;
+  minChargeSqm?: number;
+  maxWidthMm?: number;
+  maxHeightMm?: number;
   finishes?: PerSqmFinish[];
+  optionGroups?: ProductOptionGroup[];
   variants?: ProductVariantItem[];
   fromPrice?: number;
   fromPriceSuffix?: string;
   isNew?: boolean;
   isFeatured?: boolean;
+  overviewBullets?: string[];
+  whatYouGet?: string[];
+  specTable?: ProductSpecTable;
+  contentSections?: ProductContentSection[];
+  alternatives?: {
+    introHtml?: string;
+    productIds: string[];
+  };
+  relatedProductIds?: string[];
   artworkTemplates?: ArtworkTemplateRow[];
+  templateNotesHtml?: string;
   setupGuideUrl?: string;
   profitTable?: ProfitTableConfig;
   overviewRichText?: string;
   usesRichText?: string;
+  noticeRichText?: string;
   isSameDayAvailable: boolean;
   minQuantity?: number;
   maxQuantity?: number;
@@ -107,6 +165,7 @@ export interface Product {
   customFields?: CustomField[];
   isActive?: boolean; // Controls whether product is published / visible on storefront
   hidePriceTable?: boolean; // When true, hides price table on storefront and displays quote CTA
+  hidePrice?: boolean; // Synonym for hidePriceTable
   showInMoreProducts?: boolean; // When true, lists this product alphabetically in the More Products mega menu
   createdAt: number;
   updatedAt: number;
@@ -147,6 +206,11 @@ export interface CategoryConfig {
   id?: string;
   name: string;
   slug?: string;
+  kind?: 'product' | 'material';
+  parentId?: string;
+  introHtml?: string;
+  order?: number;
+  breadcrumbLabel?: string;
   icon?: string;
   imageUrl?: string;
   description?: string;
@@ -160,6 +224,78 @@ export interface CategoryConfig {
   navSide?: 'left' | 'right';
   menuGroups?: CategoryMenuGroup[];
 }
+
+export interface NavLinkTarget {
+  type: 'product' | 'material' | 'category' | 'page' | 'url';
+  id?: string;
+  url?: string;
+}
+
+export interface NavLink {
+  label: string;
+  target: NavLinkTarget;
+  badge?: 'new' | null;
+}
+
+export interface NavGroup {
+  heading: string;
+  links: NavLink[];
+}
+
+export interface NavItem {
+  id: string;
+  label: string;
+  href?: string;
+  position: 'left' | 'right';
+  order: number;
+  isActive: boolean;
+  menuType: 'none' | 'dropdown' | 'mega';
+  dropdownLinks?: NavLink[];
+  columns?: { groups: NavGroup[] }[];
+}
+
+export interface FaqItem {
+  id?: string;
+  question: string;
+  answerHtml: string;
+  category: string;
+  order: number;
+  isActive: boolean;
+  showOnHomepage?: boolean;
+}
+
+export type PageBlock =
+  | { type: 'richText'; html: string }
+  | {
+      type: 'imageTextRow';
+      imageUrl: string;
+      heading: string;
+      html: string;
+      buttons?: Array<{ label: string; href: string }>;
+    }
+  | { type: 'checklist'; title?: string; items: string[]; tone: 'tick' | 'cross' }
+  | { type: 'twoColumn'; leftBlocks: PageBlock[]; rightBlocks: PageBlock[] }
+  | { type: 'contentsList'; title?: string; anchors?: Array<{ label: string; id: string }> }
+  | {
+      type: 'downloadList';
+      title?: string;
+      files: Array<{ label: string; url: string; format?: string }>;
+    }
+  | { type: 'table'; title?: string; headers: string[]; rows: string[][] };
+
+export interface CmsPage {
+  id?: string;
+  slug: string;
+  title: string;
+  breadcrumbLabel?: string;
+  blocks: PageBlock[];
+  metaTitle?: string;
+  metaDescription?: string;
+  isActive: boolean;
+  updatedAt?: number;
+}
+
+export type CmsPageInput = Omit<CmsPage, 'id'>;
 
 export interface OpeningHourEntry {
   day: string; // 'Monday' .. 'Sunday'
@@ -203,7 +339,12 @@ export interface SiteSettings {
   showPaymentLogos?: boolean;
   tradeOnly?: boolean;
   logoUrl?: string;
+  logoIconUrl?: string;
   faviconUrl?: string;
+  accentColour?: string;
+  bankHolidayNote?: string;
+  timezone?: string;
+  mapEmbedUrl?: string;
   socialLinks: {
     blog?: string;
     linkedin?: string;
@@ -266,6 +407,18 @@ export interface Inquiry {
   productId?: string;
   productTitle?: string;
   productContext?: string;
+  variantId?: string;
+  variantName?: string;
+  optionValues?: Record<string, string>;
+  calculator?: {
+    widthMm: number;
+    heightMm: number;
+    qty: number;
+    finishId?: string;
+    finishName?: string;
+  };
+  quotedPrice?: number;
+  priceSource?: 'server' | 'none';
   selectedOptions?: Record<string, string>;
   status?: 'pending' | 'contacted' | 'resolved';
   createdAt: number;
@@ -281,19 +434,48 @@ export interface HeroSlide {
   priceRangeText?: string;   // Optional right-panel text e.g. "Ranging from £X to £Y + Delivery and VAT"
   linkUrl?: string;
   order?: number;
+  isActive?: boolean;
+  startDate?: string;
+  endDate?: string;
 }
 
-export type DynamicSectionType = 'horizontal_scroll' | 'grid_8_tiles' | 'split_banner' | 'single_image';
+export type DynamicSectionType =
+  | 'horizontal_scroll'
+  | 'grid_8_tiles'
+  | 'split_banner'
+  | 'single_image'
+  | 'tile_grid_4'
+  | 'logo_strip'
+  | 'testimonial_and_links';
+
+export interface TileGridItemOverride {
+  targetType: 'product' | 'material' | 'category' | 'new_items';
+  targetId?: string;
+  url?: string;
+  imageOverride?: string;
+  titleOverride?: string;
+  descriptionOverride?: string;
+  badgeNew?: boolean;
+}
 
 export interface DynamicSection {
   id?: string;
   title: string;
   subtitle?: string;
-  type: DynamicSectionType; // 'horizontal_scroll' | 'grid_8_tiles' | 'split_banner' | 'single_image'
-  sourceType?: 'category' | 'products';
+  type: DynamicSectionType;
+  sourceType?: 'category' | 'products' | 'new_items' | 'custom_tiles';
   categoryName?: string;
   categoryNames?: string[];
   productIds?: string[];
+  tileItems?: TileGridItemOverride[];
+  rows?: number;
+  maxTiles?: number;
+  // Logo strip properties
+  logoStripItems?: Array<{ imageUrl: string; alt: string; url?: string }>;
+  logoCarousel?: boolean;
+  // Testimonial & links properties
+  testimonialButtonText?: string;
+  testimonialButtonUrl?: string;
   // Split Banner & Single Image properties
   backgroundColor?: string;
   imageUrl?: string; // Transparent picture URL or Single Image URL

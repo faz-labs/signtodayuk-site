@@ -76,8 +76,16 @@ export function SectionManager({
   // Form states
   const [formTitle, setFormTitle] = useState('');
   const [formSubtitle, setFormSubtitle] = useState('');
-  const [formType, setFormType] = useState<DynamicSectionType>('horizontal_scroll');
-  const [formSourceType, setFormSourceType] = useState<'category' | 'products'>('category');
+  const [formType, setFormType] = useState<DynamicSectionType>('tile_grid_4');
+  const [formSourceType, setFormSourceType] = useState<
+    'category' | 'products' | 'new_items' | 'custom_tiles'
+  >('category');
+  const [formRows, setFormRows] = useState<number>(4);
+  const [formLogoStripItems, setFormLogoStripItems] = useState<
+    Array<{ imageUrl: string; alt: string; url?: string }>
+  >([]);
+  const [formTestimonialBtnText, setFormTestimonialBtnText] = useState('See what others say about us');
+  const [formTestimonialBtnUrl, setFormTestimonialBtnUrl] = useState('/reviews');
   const [formCategoryName, setFormCategoryName] = useState(categories[0]?.name || '');
   const [formCategoryNames, setFormCategoryNames] = useState<string[]>([]);
   const [formProductIds, setFormProductIds] = useState<string[]>([]);
@@ -122,8 +130,12 @@ export function SectionManager({
   const resetForm = () => {
     setFormTitle('');
     setFormSubtitle('');
-    setFormType('horizontal_scroll');
+    setFormType('tile_grid_4');
     setFormSourceType('category');
+    setFormRows(4);
+    setFormLogoStripItems([]);
+    setFormTestimonialBtnText('See what others say about us');
+    setFormTestimonialBtnUrl('/reviews');
     setFormCategoryName(categories[0]?.name || '');
     setFormCategoryNames(categories.length > 0 ? [categories[0].name] : []);
     setFormProductIds([]);
@@ -155,6 +167,10 @@ export function SectionManager({
     setFormSubtitle(sec.subtitle || '');
     setFormType(sec.type);
     setFormSourceType(sec.sourceType || 'category');
+    setFormRows(sec.rows || 4);
+    setFormLogoStripItems(sec.logoStripItems || []);
+    setFormTestimonialBtnText(sec.testimonialButtonText || 'See what others say about us');
+    setFormTestimonialBtnUrl(sec.testimonialButtonUrl || '/reviews');
     setFormCategoryName(sec.categoryName || categories[0]?.name || '');
     const initialCats = (sec.categoryNames && sec.categoryNames.length > 0)
       ? sec.categoryNames
@@ -259,23 +275,37 @@ export function SectionManager({
 
   const buildSectionPayload = () => {
     const isMediaBanner = formType === 'split_banner' || formType === 'single_image';
+    const isTileGrid =
+      formType === 'tile_grid_4' ||
+      formType === 'horizontal_scroll' ||
+      formType === 'grid_8_tiles';
     return {
       title: formTitle.trim(),
       subtitle: formSubtitle.trim() || undefined,
       type: formType,
-      sourceType: !isMediaBanner ? formSourceType : undefined,
-      categoryName: !isMediaBanner && formSourceType === 'category' ? (formCategoryNames[0] || formCategoryName) : undefined,
-      categoryNames: !isMediaBanner && formSourceType === 'category' ? formCategoryNames : undefined,
-      productIds: !isMediaBanner && formSourceType === 'products' ? formProductIds : undefined,
+      sourceType: isTileGrid ? formSourceType : undefined,
+      rows: formType === 'tile_grid_4' ? Number(formRows) || 4 : undefined,
+      maxTiles: formType === 'tile_grid_4' ? (Number(formRows) || 4) * 4 : undefined,
+      categoryName:
+        isTileGrid && formSourceType === 'category'
+          ? formCategoryNames[0] || formCategoryName
+          : undefined,
+      categoryNames: isTileGrid && formSourceType === 'category' ? formCategoryNames : undefined,
+      productIds: isTileGrid && formSourceType === 'products' ? formProductIds : undefined,
+      logoStripItems: formType === 'logo_strip' ? formLogoStripItems.filter((l) => l.imageUrl) : undefined,
+      testimonialButtonText:
+        formType === 'testimonial_and_links' ? formTestimonialBtnText.trim() || undefined : undefined,
+      testimonialButtonUrl:
+        formType === 'testimonial_and_links' ? formTestimonialBtnUrl.trim() || undefined : undefined,
       backgroundColor: formType === 'split_banner' ? formBackgroundColor : undefined,
-      imageUrl: isMediaBanner ? (formImageUrl.trim() || undefined) : undefined,
-      mobileImageUrl: formType === 'single_image' ? (formMobileImageUrl.trim() || undefined) : undefined,
+      imageUrl: isMediaBanner ? formImageUrl.trim() || undefined : undefined,
+      mobileImageUrl: formType === 'single_image' ? formMobileImageUrl.trim() || undefined : undefined,
       imageWidth: formType === 'single_image' ? formImageWidth : undefined,
       showSectionHeader: formType === 'single_image' ? formShowSectionHeader : undefined,
       layoutDirection: formType === 'split_banner' ? formLayoutDirection : undefined,
-      buttonText: formType === 'split_banner' ? (formButtonText.trim() || undefined) : undefined,
-      buttonUrl: isMediaBanner ? (formButtonUrl.trim() || undefined) : undefined,
-      badgeText: formType === 'split_banner' ? (formBadgeText.trim() || undefined) : undefined,
+      buttonText: formType === 'split_banner' ? formButtonText.trim() || undefined : undefined,
+      buttonUrl: isMediaBanner ? formButtonUrl.trim() || undefined : undefined,
+      badgeText: formType === 'split_banner' ? formBadgeText.trim() || undefined : undefined,
       order: Number(formOrder) || 1,
       isActive: formIsActive,
     };
@@ -286,7 +316,7 @@ export function SectionManager({
     if (formType === 'single_image' && !formImageUrl.trim()) {
       return 'Please upload or provide an image URL for the Single Image section.';
     }
-    if (formType !== 'split_banner' && formType !== 'single_image') {
+    if (formType === 'tile_grid_4' || formType === 'horizontal_scroll' || formType === 'grid_8_tiles') {
       if (formSourceType === 'category' && formCategoryNames.length === 0) {
         return 'Please select at least one category for this section.';
       }
@@ -786,6 +816,81 @@ export function SectionManager({
               Section Layout Type <span className="text-rose-500">*</span>
             </label>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+              {/* Option 0: 4-Col Tile Grid (16 Tiles) */}
+              <label
+                className={`flex flex-col p-3 rounded-xl border cursor-pointer transition-all ${
+                  formType === 'tile_grid_4'
+                    ? 'border-[#ff8a14] bg-orange-50/60 ring-2 ring-[#ff8a14]/20'
+                    : 'border-slate-200 bg-white hover:bg-slate-50'
+                }`}
+              >
+                <div className="flex items-center gap-2 mb-1">
+                  <input
+                    type="radio"
+                    name="sectionType"
+                    value="tile_grid_4"
+                    checked={formType === 'tile_grid_4'}
+                    onChange={() => setFormType('tile_grid_4')}
+                    className="text-orange-600"
+                  />
+                  <SquaresFour className="h-4 w-4 text-orange-600 shrink-0" />
+                  <span className="text-xs font-bold text-slate-900">4-Col Tile Grid</span>
+                </div>
+                <p className="text-[11px] text-slate-500 leading-tight">
+                  4-column featured grid (e.g. 4 rows = 16 tiles, or all NEW items).
+                </p>
+              </label>
+
+              {/* Option: Logo Strip */}
+              <label
+                className={`flex flex-col p-3 rounded-xl border cursor-pointer transition-all ${
+                  formType === 'logo_strip'
+                    ? 'border-blue-600 bg-blue-50/50 ring-2 ring-blue-600/10'
+                    : 'border-slate-200 bg-white hover:bg-slate-50'
+                }`}
+              >
+                <div className="flex items-center gap-2 mb-1">
+                  <input
+                    type="radio"
+                    name="sectionType"
+                    value="logo_strip"
+                    checked={formType === 'logo_strip'}
+                    onChange={() => setFormType('logo_strip')}
+                    className="text-blue-600"
+                  />
+                  <ImageSquare className="h-4 w-4 text-blue-600 shrink-0" />
+                  <span className="text-xs font-bold text-slate-900">Trusted Logo Strip</span>
+                </div>
+                <p className="text-[11px] text-slate-500 leading-tight">
+                  Client logo strip (&ldquo;Trusted to print for&rdquo;).
+                </p>
+              </label>
+
+              {/* Option: Testimonial & Trade Links */}
+              <label
+                className={`flex flex-col p-3 rounded-xl border cursor-pointer transition-all ${
+                  formType === 'testimonial_and_links'
+                    ? 'border-indigo-600 bg-indigo-50/50 ring-2 ring-indigo-600/10'
+                    : 'border-slate-200 bg-white hover:bg-slate-50'
+                }`}
+              >
+                <div className="flex items-center gap-2 mb-1">
+                  <input
+                    type="radio"
+                    name="sectionType"
+                    value="testimonial_and_links"
+                    checked={formType === 'testimonial_and_links'}
+                    onChange={() => setFormType('testimonial_and_links')}
+                    className="text-indigo-600"
+                  />
+                  <Layout className="h-4 w-4 text-indigo-600 shrink-0" />
+                  <span className="text-xs font-bold text-slate-900">Testimonial + Links</span>
+                </div>
+                <p className="text-[11px] text-slate-500 leading-tight">
+                  Featured quote on left + Trade block links on right.
+                </p>
+              </label>
+
               {/* Option 1: Auto Scroll Row */}
               <label
                 className={`flex flex-col p-3 rounded-xl border cursor-pointer transition-all ${
@@ -1209,15 +1314,122 @@ export function SectionManager({
             </div>
           )}
 
+          {formType === 'logo_strip' && (
+            <div className="space-y-3 p-4 rounded-2xl bg-slate-50 border border-slate-200">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-bold text-slate-800">Client Logos</span>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setFormLogoStripItems((prev) => [...prev, { imageUrl: '', alt: '', url: '' }])
+                  }
+                  className="px-2.5 py-1 rounded bg-white border border-slate-200 text-xs font-bold cursor-pointer"
+                >
+                  + Add Logo
+                </button>
+              </div>
+              {formLogoStripItems.map((l, lIdx) => (
+                <div key={lIdx} className="grid grid-cols-1 sm:grid-cols-3 gap-2 items-center">
+                  <input
+                    type="text"
+                    value={l.imageUrl}
+                    onChange={(e) =>
+                      setFormLogoStripItems((prev) =>
+                        prev.map((x, i) => (i === lIdx ? { ...x, imageUrl: e.target.value } : x))
+                      )
+                    }
+                    placeholder="Logo image URL"
+                    className="h-8 px-2 rounded border border-slate-200 bg-white text-xs"
+                  />
+                  <input
+                    type="text"
+                    value={l.alt}
+                    onChange={(e) =>
+                      setFormLogoStripItems((prev) =>
+                        prev.map((x, i) => (i === lIdx ? { ...x, alt: e.target.value } : x))
+                      )
+                    }
+                    placeholder="Client name / alt"
+                    className="h-8 px-2 rounded border border-slate-200 bg-white text-xs"
+                  />
+                  <div className="flex gap-1">
+                    <input
+                      type="text"
+                      value={l.url || ''}
+                      onChange={(e) =>
+                        setFormLogoStripItems((prev) =>
+                          prev.map((x, i) => (i === lIdx ? { ...x, url: e.target.value } : x))
+                        )
+                      }
+                      placeholder="Optional link"
+                      className="flex-1 h-8 px-2 rounded border border-slate-200 bg-white text-xs"
+                    />
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setFormLogoStripItems((prev) => prev.filter((_, i) => i !== lIdx))
+                      }
+                      className="text-rose-600 text-xs px-2 cursor-pointer"
+                    >
+                      ×
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {formType === 'testimonial_and_links' && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-4 rounded-2xl bg-slate-50 border border-slate-200">
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">
+                  Testimonial Button Label
+                </label>
+                <input
+                  type="text"
+                  value={formTestimonialBtnText}
+                  onChange={(e) => setFormTestimonialBtnText(e.target.value)}
+                  className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">
+                  Testimonial Button URL
+                </label>
+                <input
+                  type="text"
+                  value={formTestimonialBtnUrl}
+                  onChange={(e) => setFormTestimonialBtnUrl(e.target.value)}
+                  className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs"
+                />
+              </div>
+            </div>
+          )}
+
           {/* ======================================================== */}
-          {/* CONDITIONAL: PRODUCTS SOURCE (FOR AUTO-SCROLL & 8-TILES) */}
+          {/* CONDITIONAL: PRODUCTS SOURCE (FOR TILE GRID & SCROLLER)  */}
           {/* ======================================================== */}
-          {formType !== 'split_banner' && formType !== 'single_image' && (
+          {(formType === 'tile_grid_4' ||
+            formType === 'horizontal_scroll' ||
+            formType === 'grid_8_tiles') && (
             <div className="space-y-3 pt-2 border-t border-slate-100">
+              {formType === 'tile_grid_4' && (
+                <div className="flex items-center gap-3">
+                  <label className="text-xs font-bold text-slate-700">Number of Rows (4 tiles/row):</label>
+                  <input
+                    type="number"
+                    min={1}
+                    max={8}
+                    value={formRows}
+                    onChange={(e) => setFormRows(Math.max(1, Number(e.target.value) || 4))}
+                    className="w-20 h-8 px-2 rounded border border-slate-200 text-xs"
+                  />
+                </div>
+              )}
               <label className="block text-xs font-bold text-slate-700">
                 Products Source <span className="text-rose-500">*</span>
               </label>
-              <div className="flex gap-4">
+              <div className="flex flex-wrap gap-4">
                 <label className="flex items-center gap-2 text-xs font-semibold text-slate-800 cursor-pointer">
                   <input
                     type="radio"
@@ -1240,6 +1452,18 @@ export function SectionManager({
                     className="text-blue-600"
                   />
                   <span>Pick Specific Products</span>
+                </label>
+
+                <label className="flex items-center gap-2 text-xs font-semibold text-slate-800 cursor-pointer">
+                  <input
+                    type="radio"
+                    name="sourceType"
+                    value="new_items"
+                    checked={formSourceType === 'new_items'}
+                    onChange={() => setFormSourceType('new_items')}
+                    className="text-blue-600"
+                  />
+                  <span>All &ldquo;NEW&rdquo; Items</span>
                 </label>
               </div>
 

@@ -45,6 +45,10 @@ import { HeroBannerManager } from '@/components/cms/HeroBannerManager';
 import { ReviewManager } from '@/components/cms/ReviewManager';
 import { ArtworkGuideManager } from '@/components/cms/ArtworkGuideManager';
 import { SiteSettingsManager } from '@/components/cms/SiteSettingsManager';
+import { NavigationManager } from '@/components/cms/NavigationManager';
+import { FaqManager } from '@/components/cms/FaqManager';
+import { PageManager } from '@/components/cms/PageManager';
+import { triggerStorefrontRevalidation } from '@/lib/contentCollections';
 import { Button } from '@/components/ui/Button';
 import {
   Package,
@@ -128,6 +132,10 @@ export default function CMSDashboardPage() {
   const handleCreateProduct = async (input: ProductInput): Promise<Product> => {
     const created = await createProduct(input);
     setProducts((prev) => [created, ...prev]);
+    void triggerStorefrontRevalidation([
+      `/product/${encodeURIComponent(created.slug || created.id || '')}`,
+      `/materials/${encodeURIComponent(created.slug || created.id || '')}`,
+    ]);
     return created;
   };
 
@@ -135,6 +143,10 @@ export default function CMSDashboardPage() {
     const updated = await updateProduct(id, updates);
     if (updated) {
       setProducts((prev) => prev.map((p) => (p.id === id ? updated : p)));
+      void triggerStorefrontRevalidation([
+        `/product/${encodeURIComponent(updated.slug || updated.id || '')}`,
+        `/materials/${encodeURIComponent(updated.slug || updated.id || '')}`,
+      ]);
     }
     return updated || undefined;
   };
@@ -142,23 +154,17 @@ export default function CMSDashboardPage() {
   const handleDeleteProduct = async (id: string) => {
     await deleteProduct(id);
     setProducts((prev) => prev.filter((p) => p.id !== id));
+    void triggerStorefrontRevalidation();
   };
 
   // Category CRUD Handlers
-  const handleCreateCategory = async (cat: {
-    name: string;
-    slug?: string;
-    description?: string;
-    imageUrl?: string;
-    metaTitle?: string;
-    metaDescription?: string;
-    isBestSeller?: boolean;
-  }) => {
+  const handleCreateCategory = async (cat: CategoryConfig) => {
     const created = await createCategory(cat);
     setCategories((prev) => [
       ...prev.filter((c) => c.name.toLowerCase() !== created.name.toLowerCase()),
       created,
     ]);
+    void triggerStorefrontRevalidation();
   };
 
   const handleDeleteCategory = async (categoryName: string) => {
@@ -166,6 +172,7 @@ export default function CMSDashboardPage() {
     setCategories((prev) =>
       prev.filter((c) => c.name.toLowerCase() !== categoryName.toLowerCase())
     );
+    void triggerStorefrontRevalidation();
   };
 
   const handleUpdateCategory = async (
@@ -176,12 +183,14 @@ export default function CMSDashboardPage() {
     setCategories((prev) =>
       prev.map((c) => (c.name.toLowerCase() === categoryName.toLowerCase() ? updated : c))
     );
+    void triggerStorefrontRevalidation();
   };
 
   // Landing Section CRUD Handlers
   const handleCreateSection = async (input: DynamicSectionInput) => {
     const created = await createLandingSection(input);
     setLandingSections((prev) => [...prev, created].sort((a, b) => a.order - b.order));
+    void triggerStorefrontRevalidation();
   };
 
   const handleUpdateSection = async (id: string, updates: Partial<DynamicSection>) => {
@@ -190,12 +199,14 @@ export default function CMSDashboardPage() {
       setLandingSections((prev) =>
         prev.map((s) => (s.id === id ? updated : s)).sort((a, b) => a.order - b.order)
       );
+      void triggerStorefrontRevalidation();
     }
   };
 
   const handleDeleteSection = async (id: string) => {
     await deleteLandingSection(id);
     setLandingSections((prev) => prev.filter((s) => s.id !== id));
+    void triggerStorefrontRevalidation();
   };
 
   // Inquiry CRUD Handlers
@@ -520,6 +531,11 @@ export default function CMSDashboardPage() {
                 </div>
               )}
 
+              {/* 1b. Navigation & Mega Menus Tab */}
+              {activeTab === 'navigation' && (
+                <NavigationManager products={products} categories={categories} />
+              )}
+
               {/* 2. Categories Tab */}
               {activeTab === 'categories' && (
                 <CategoryManager
@@ -566,6 +582,12 @@ export default function CMSDashboardPage() {
 
               {/* 5. Hero Banners Tab */}
               {activeTab === 'banners' && <HeroBannerManager />}
+
+              {/* 5b. CMS Info & Artwork Pages Tab */}
+              {activeTab === 'pages' && <PageManager />}
+
+              {/* 5c. FAQs Tab */}
+              {activeTab === 'faqs' && <FaqManager />}
 
               {/* 6. Artwork Guides Tab */}
               {activeTab === 'artwork-guides' && (

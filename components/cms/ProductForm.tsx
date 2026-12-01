@@ -335,17 +335,35 @@ export function ProductForm({
           (initialProduct.priceMatrix?.columns?.length ? 'matrix' : 'tiers'),
         pricePerSqm: initialProduct.pricePerSqm !== undefined ? String(initialProduct.pricePerSqm) : '',
         minChargeGbp: initialProduct.minChargeGbp !== undefined ? String(initialProduct.minChargeGbp) : '',
+        minChargeSqm: initialProduct.minChargeSqm !== undefined ? String(initialProduct.minChargeSqm) : '',
+        maxWidthMm: initialProduct.maxWidthMm !== undefined ? String(initialProduct.maxWidthMm) : '',
+        maxHeightMm: initialProduct.maxHeightMm !== undefined ? String(initialProduct.maxHeightMm) : '',
         fromPrice: initialProduct.fromPrice !== undefined ? String(initialProduct.fromPrice) : '',
         fromPriceSuffix: initialProduct.fromPriceSuffix || '',
         isNew: Boolean(initialProduct.isNew),
         isFeatured: Boolean(initialProduct.isFeatured),
         strapline: initialProduct.strapline || '',
+        tagline: initialProduct.tagline || initialProduct.strapline || '',
         logoImageUrl: initialProduct.logoImageUrl || '',
+        titleLogoUrl: initialProduct.titleLogoUrl || initialProduct.logoImageUrl || '',
+        tileImageUrl: initialProduct.tileImageUrl || '',
+        tileDescription: initialProduct.tileDescription || '',
         setupGuideUrl: initialProduct.setupGuideUrl || '',
+        templateNotesHtml: initialProduct.templateNotesHtml || '',
         overviewRichText: initialProduct.overviewRichText || '',
         usesRichText: initialProduct.usesRichText || '',
+        noticeRichText: initialProduct.noticeRichText || '',
+        overviewBullets: Array.isArray(initialProduct.overviewBullets) ? initialProduct.overviewBullets : [],
+        whatYouGet: Array.isArray(initialProduct.whatYouGet) ? initialProduct.whatYouGet : [],
+        gallery: Array.isArray(initialProduct.gallery) ? initialProduct.gallery : [],
+        optionGroups: Array.isArray(initialProduct.optionGroups) ? initialProduct.optionGroups : [],
         finishes: Array.isArray(initialProduct.finishes) ? initialProduct.finishes : [],
         variants: Array.isArray(initialProduct.variants) ? initialProduct.variants : [],
+        specTable: initialProduct.specTable || { rows: [], values: {} },
+        contentSections: Array.isArray(initialProduct.contentSections) ? initialProduct.contentSections : [],
+        alternativesIntroHtml: initialProduct.alternatives?.introHtml || '',
+        alternativesProductIds: (initialProduct.alternatives?.productIds || []).join(', '),
+        relatedProductIds: (initialProduct.relatedProductIds || []).join(', '),
         artworkTemplates: Array.isArray(initialProduct.artworkTemplates) ? initialProduct.artworkTemplates : [],
         profitTable: initialProduct.profitTable || { enabled: false, rows: [] },
       });
@@ -362,12 +380,13 @@ export function ProductForm({
             if (pricing?.variantQuantityTiers) {
               setVariantQuantityTiers(pricing.variantQuantityTiers);
             }
-            if (pricing?.variants || pricing?.artworkTemplates || pricing?.profitTable) {
+            if (pricing?.variants || pricing?.artworkTemplates || pricing?.profitTable || pricing?.specTable) {
               setVentureState((prev) => ({
                 ...prev,
                 variants: pricing.variants || prev.variants,
                 artworkTemplates: pricing.artworkTemplates || prev.artworkTemplates,
                 profitTable: pricing.profitTable || prev.profitTable,
+                specTable: pricing.specTable || prev.specTable,
               }));
             }
           });
@@ -1122,22 +1141,52 @@ export function ProductForm({
         customFields: validCustomFields.length > 0 ? validCustomFields : [],
         isActive,
         hidePriceTable: Boolean(hidePriceTable),
+        hidePrice: Boolean(hidePriceTable),
         showInMoreProducts: Boolean(showInMoreProducts),
         kind: ventureState.kind,
         pricingMode: ventureState.pricingMode,
         pricePerSqm: ventureState.pricePerSqm.trim() ? parseFloat(ventureState.pricePerSqm) : undefined,
         minChargeGbp: ventureState.minChargeGbp.trim() ? parseFloat(ventureState.minChargeGbp) : undefined,
+        minChargeSqm: ventureState.minChargeSqm.trim() ? parseFloat(ventureState.minChargeSqm) : undefined,
+        maxWidthMm: ventureState.maxWidthMm.trim() ? parseFloat(ventureState.maxWidthMm) : undefined,
+        maxHeightMm: ventureState.maxHeightMm.trim() ? parseFloat(ventureState.maxHeightMm) : undefined,
         fromPrice: ventureState.fromPrice.trim() ? parseFloat(ventureState.fromPrice) : undefined,
         fromPriceSuffix: ventureState.fromPriceSuffix.trim() || undefined,
         isNew: ventureState.isNew,
         isFeatured: ventureState.isFeatured,
-        strapline: ventureState.strapline.trim() || undefined,
-        logoImageUrl: ventureState.logoImageUrl.trim() || undefined,
+        strapline: ventureState.tagline.trim() || ventureState.strapline.trim() || undefined,
+        tagline: ventureState.tagline.trim() || ventureState.strapline.trim() || undefined,
+        logoImageUrl: ventureState.titleLogoUrl.trim() || ventureState.logoImageUrl.trim() || undefined,
+        titleLogoUrl: ventureState.titleLogoUrl.trim() || ventureState.logoImageUrl.trim() || undefined,
+        tileImageUrl: ventureState.tileImageUrl.trim() || undefined,
+        tileDescription: ventureState.tileDescription.trim() || undefined,
         setupGuideUrl: ventureState.setupGuideUrl.trim() || undefined,
+        templateNotesHtml: ventureState.templateNotesHtml.trim() || undefined,
         overviewRichText: ventureState.overviewRichText.trim() || undefined,
         usesRichText: ventureState.usesRichText.trim() || undefined,
+        noticeRichText: ventureState.noticeRichText.trim() || undefined,
+        overviewBullets: ventureState.overviewBullets,
+        whatYouGet: ventureState.whatYouGet,
+        gallery: ventureState.gallery.filter((g) => g.url.trim().length > 0),
+        optionGroups: ventureState.optionGroups.filter((g) => g.label.trim().length > 0),
         finishes: ventureState.finishes.filter((f) => f.name.trim().length > 0),
         variants: ventureState.variants.filter((v) => v.name.trim().length > 0),
+        specTable: ventureState.specTable.rows.length > 0 ? ventureState.specTable : undefined,
+        contentSections: ventureState.contentSections.filter((s) => s.title.trim() || s.html.trim()),
+        alternatives:
+          ventureState.alternativesIntroHtml.trim() || ventureState.alternativesProductIds.trim()
+            ? {
+                introHtml: ventureState.alternativesIntroHtml.trim() || undefined,
+                productIds: ventureState.alternativesProductIds
+                  .split(',')
+                  .map((s) => s.trim())
+                  .filter(Boolean),
+              }
+            : undefined,
+        relatedProductIds: ventureState.relatedProductIds
+          .split(',')
+          .map((s) => s.trim())
+          .filter(Boolean),
         artworkTemplates: ventureState.artworkTemplates.filter((t) => t.variantName.trim().length > 0),
         profitTable: ventureState.profitTable.enabled ? ventureState.profitTable : { enabled: false, rows: [] },
       };

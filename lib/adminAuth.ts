@@ -114,40 +114,55 @@ export async function verifyAdminCredentials(
   }
 
   if (bearerToken) {
+    if (!verifyIdTokenFn && !hasAdminSdkCredentials()) {
+      return {
+        authenticated: false,
+        identity: 'anonymous',
+        error:
+          'Server auth misconfigured: missing FIREBASE_ADMIN_PROJECT_ID, FIREBASE_ADMIN_CLIENT_EMAIL, or FIREBASE_ADMIN_PRIVATE_KEY.',
+      };
+    }
+
     try {
       const verifier =
         verifyIdTokenFn ||
-        (hasAdminSdkCredentials()
-          ? async (token: string) => (await getAdminAuth()).verifyIdToken(token)
-          : undefined);
+        (async (token: string) => (await getAdminAuth()).verifyIdToken(token));
 
-      if (verifier) {
-        const decoded = await verifier(bearerToken);
-        if (decoded && decoded.admin === true) {
-          return {
-            authenticated: true,
-            identity: decoded.email || decoded.uid || 'admin_user',
-          };
-        }
+      const decoded = await verifier(bearerToken);
+      if (decoded && decoded.admin === true) {
         return {
-          authenticated: false,
-          identity: decoded?.email || decoded?.uid || 'non_admin',
-          error: 'Unauthorized: Admin claim required.',
+          authenticated: true,
+          identity: decoded.email || decoded.uid || 'admin_user',
         };
       }
+      return {
+        authenticated: false,
+        identity: decoded?.email || decoded?.uid || 'non_admin',
+        error: 'Unauthorized: Admin claim required.',
+      };
     } catch (err: any) {
       const msg = String(err?.message || '');
-      if (msg.includes('Firebase Admin init failed')) {
+      if (msg.includes('Firebase Admin')) {
         console.warn('Admin token verification unavailable:', msg);
+        return {
+          authenticated: false,
+          identity: 'anonymous',
+          error: `Server auth error: ${msg}`,
+        };
       }
-      // Invalid or expired Firebase ID token or Admin SDK init failure -> return 401
+      return {
+        authenticated: false,
+        identity: 'anonymous',
+        error:
+          'Unauthorized: Invalid or expired admin token. Sign out and sign back in, or check FIREBASE_ADMIN_PROJECT_ID matches NEXT_PUBLIC_FIREBASE_PROJECT_ID.',
+      };
     }
   }
 
   return {
     authenticated: false,
     identity: 'anonymous',
-    error: 'Unauthorized',
+    error: 'Unauthorized: Missing admin authentication token. Please sign in to the CMS again.',
   };
 }
 

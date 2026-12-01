@@ -1,10 +1,15 @@
 import { getAdminDb, getAdminFieldValue, hasAdminSdkCredentials } from './firebaseAdmin';
 import {
   ArtworkTemplateRow,
+  CmsPage,
+  CmsPageInput,
+  FaqItem,
   Inquiry,
+  NavItem,
   PriceMatrixConfig,
   Product,
   ProductInput,
+  ProductSpecTable,
   ProductVariantItem,
   ProfitTableConfig,
   QuantityTier,
@@ -56,6 +61,7 @@ export interface ExternalPricingPayload {
   variants?: ProductVariantItem[];
   artworkTemplates?: ArtworkTemplateRow[];
   profitTable?: ProfitTableConfig;
+  specTable?: ProductSpecTable;
 }
 
 export async function saveProductPricingData(
@@ -98,6 +104,7 @@ export async function getProductPricingData(
     variants: data.variants,
     artworkTemplates: data.artworkTemplates,
     profitTable: data.profitTable,
+    specTable: data.specTable,
   };
 }
 
@@ -112,7 +119,7 @@ export async function getProducts(
 
   const products = snap.docs.map((d) => {
     const data = d.data() as any;
-    const { variantQuantityTiers, priceMatrix, ...summary } = data;
+    const { variantQuantityTiers, priceMatrix, specTable, ...summary } = data;
     return {
       id: d.id,
       ...summary,
@@ -189,6 +196,12 @@ export async function getProductById(idOrSlug: string): Promise<Product | null> 
         if (externalPricing.profitTable) {
           resolvedProduct.profitTable = externalPricing.profitTable;
         }
+        if (externalPricing.specTable) {
+          resolvedProduct.specTable = externalPricing.specTable;
+        }
+        if (externalPricing.specTable) {
+          resolvedProduct.specTable = externalPricing.specTable;
+        }
       }
     }
   }
@@ -213,7 +226,8 @@ export async function createProduct(productInput: ProductInput): Promise<Product
   const hasExtendedLargeData =
     (productInput.variants?.length || 0) > 10 ||
     (productInput.artworkTemplates?.length || 0) > 10 ||
-    (productInput.profitTable?.rows?.length || 0) > 10;
+    (productInput.profitTable?.rows?.length || 0) > 10 ||
+    (productInput.specTable?.rows?.length || 0) > 8;
   const isLargePricingData =
     variantKeysCount > 5 ||
     Boolean(productInput.priceMatrix) ||
@@ -235,6 +249,7 @@ export async function createProduct(productInput: ProductInput): Promise<Product
     variants: hasExtendedLargeData ? productInput.variants : undefined,
     artworkTemplates: hasExtendedLargeData ? productInput.artworkTemplates : undefined,
     profitTable: hasExtendedLargeData ? productInput.profitTable : undefined,
+    specTable: hasExtendedLargeData ? productInput.specTable : undefined,
   };
 
   if (isLargePricingData) {
@@ -244,6 +259,7 @@ export async function createProduct(productInput: ProductInput): Promise<Product
       delete (newProduct as any).variants;
       delete (newProduct as any).artworkTemplates;
       delete (newProduct as any).profitTable;
+      delete (newProduct as any).specTable;
     }
   }
 
@@ -263,6 +279,7 @@ export async function createProduct(productInput: ProductInput): Promise<Product
     if (pricingPayload.variants) newProduct.variants = pricingPayload.variants;
     if (pricingPayload.artworkTemplates) newProduct.artworkTemplates = pricingPayload.artworkTemplates;
     if (pricingPayload.profitTable) newProduct.profitTable = pricingPayload.profitTable;
+    if (pricingPayload.specTable) newProduct.specTable = pricingPayload.specTable;
   }
 
   return newProduct;
@@ -301,19 +318,33 @@ export async function updateProduct(
   const variantKeysCount = updates.variantQuantityTiers
     ? Object.keys(updates.variantQuantityTiers).length
     : 0;
+  const hasExtendedLarge =
+    (updates.variants?.length || 0) > 10 ||
+    (updates.artworkTemplates?.length || 0) > 10 ||
+    (updates.profitTable?.rows?.length || 0) > 10 ||
+    (updates.specTable?.rows?.length || 0) > 8;
   const isLargePricing =
-    variantKeysCount > 5 || Boolean(updates.priceMatrix) || updates.pricingDataExternal === true;
+    variantKeysCount > 5 ||
+    Boolean(updates.priceMatrix) ||
+    hasExtendedLarge ||
+    updates.pricingDataExternal === true;
 
   const targetDocId = await resolveProductDocId(id);
   if (!targetDocId) {
     return null;
   }
 
-  if (isLargePricing && (hasVariantsInUpdate || hasMatrixInUpdate)) {
+  if (isLargePricing && (hasVariantsInUpdate || hasMatrixInUpdate || hasExtendedLarge)) {
     payload.pricingDataExternal = true;
     const pricingPayload: any = {};
     if (hasVariantsInUpdate) pricingPayload.variantQuantityTiers = updates.variantQuantityTiers;
     if (hasMatrixInUpdate) pricingPayload.priceMatrix = updates.priceMatrix;
+    if (hasExtendedLarge) {
+      if (updates.variants) pricingPayload.variants = updates.variants;
+      if (updates.artworkTemplates) pricingPayload.artworkTemplates = updates.artworkTemplates;
+      if (updates.profitTable) pricingPayload.profitTable = updates.profitTable;
+      if (updates.specTable) pricingPayload.specTable = updates.specTable;
+    }
 
     await db
       .collection('products')
@@ -324,6 +355,12 @@ export async function updateProduct(
 
     delete payload.variantQuantityTiers;
     delete payload.priceMatrix;
+    if (hasExtendedLarge) {
+      delete payload.variants;
+      delete payload.artworkTemplates;
+      delete payload.profitTable;
+      delete payload.specTable;
+    }
   }
 
   const cleanData: any = cleanFirestoreData(payload);
@@ -521,4 +558,125 @@ export async function logAdminAudit(entry: {
   } catch (err) {
     console.warn('Could not write admin audit log via Admin SDK:', err);
   }
+}
+
+export async function getNavigationServer(includeInactive: boolean = false): Promise<NavItem[]> {
+  try {
+    if (!hasAdminSdkCredentials()) return [];
+    const db = await getAdminDb();
+    const snap = await db.collection('navigation').get();
+    const items = snap.docs.map((d) => ({
+      id: d.id,
+      ...(d.data() as Omit<NavItem, 'id'>),
+    })) as NavItem[];
+    return items
+      .filter((item) => includeInactive || item.isActive !== false)
+      .sort((a, b) => (a.order ?? 99) - (b.order ?? 99));
+  } catch (err) {
+    console.warn('getNavigationServer fallback empty:', err);
+    return [];
+  }
+}
+
+export async function saveNavItemServer(input: NavItem): Promise<NavItem> {
+  const db = await getAdminDb();
+  const docId = input.id && input.id.trim() ? input.id.trim() : slugify(input.label) || `nav-${Date.now()}`;
+  const clean = cleanFirestoreData({
+    ...input,
+    id: docId,
+  });
+  await db.collection('navigation').doc(docId).set(clean, { merge: false });
+  return { ...input, id: docId };
+}
+
+export async function deleteNavItemServer(id: string): Promise<void> {
+  const db = await getAdminDb();
+  await db.collection('navigation').doc(id).delete();
+}
+
+export async function getFaqsServer(includeInactive: boolean = false): Promise<FaqItem[]> {
+  try {
+    if (!hasAdminSdkCredentials()) return [];
+    const db = await getAdminDb();
+    const snap = await db.collection('faqs').get();
+    const items = snap.docs.map((d) => ({
+      id: d.id,
+      ...(d.data() as Omit<FaqItem, 'id'>),
+    })) as FaqItem[];
+    return items
+      .filter((item) => includeInactive || item.isActive !== false)
+      .sort((a, b) => (a.order ?? 99) - (b.order ?? 99));
+  } catch (err) {
+    console.warn('getFaqsServer fallback empty:', err);
+    return [];
+  }
+}
+
+export async function saveFaqServer(input: FaqItem): Promise<FaqItem> {
+  const db = await getAdminDb();
+  const payload = cleanFirestoreData({
+    question: input.question,
+    answerHtml: input.answerHtml,
+    category: input.category || 'Ordering',
+    order: typeof input.order === 'number' ? input.order : 99,
+    isActive: input.isActive !== false,
+    showOnHomepage: Boolean(input.showOnHomepage),
+  });
+  if (input.id && input.id.trim()) {
+    await db.collection('faqs').doc(input.id.trim()).set(payload, { merge: true });
+    return { ...input, id: input.id.trim() };
+  }
+  const ref = await db.collection('faqs').add(payload);
+  return { ...input, id: ref.id };
+}
+
+export async function deleteFaqServer(id: string): Promise<void> {
+  const db = await getAdminDb();
+  await db.collection('faqs').doc(id).delete();
+}
+
+export async function getPagesServer(includeInactive: boolean = false): Promise<CmsPage[]> {
+  try {
+    if (!hasAdminSdkCredentials()) return [];
+    const db = await getAdminDb();
+    const snap = await db.collection('pages').get();
+    const items = snap.docs.map((d) => ({
+      id: d.id,
+      ...(d.data() as Omit<CmsPage, 'id'>),
+    })) as CmsPage[];
+    return items.filter((item) => includeInactive || item.isActive !== false);
+  } catch (err) {
+    console.warn('getPagesServer fallback empty:', err);
+    return [];
+  }
+}
+
+export async function getPageBySlugServer(slug: string): Promise<CmsPage | null> {
+  if (!slug) return null;
+  const pages = await getPagesServer(false);
+  const target = slug.replace(/^\/+/, '').toLowerCase();
+  return pages.find((p) => (p.slug || p.id || '').replace(/^\/+/, '').toLowerCase() === target) || null;
+}
+
+export async function savePageServer(input: CmsPageInput & { id?: string }): Promise<CmsPage> {
+  const db = await getAdminDb();
+  const cleanSlug = (input.slug || slugify(input.title) || `page-${Date.now()}`).replace(/^\/+/, '');
+  const docId = input.id && input.id.trim() ? input.id.trim() : cleanSlug;
+  const payload = cleanFirestoreData({
+    slug: cleanSlug,
+    title: input.title,
+    breadcrumbLabel: input.breadcrumbLabel || input.title,
+    blocks: Array.isArray(input.blocks) ? input.blocks : [],
+    metaTitle: input.metaTitle || '',
+    metaDescription: input.metaDescription || '',
+    isActive: input.isActive !== false,
+    updatedAt: Date.now(),
+  });
+  await db.collection('pages').doc(docId).set(payload, { merge: false });
+  return { ...payload, id: docId } as CmsPage;
+}
+
+export async function deletePageServer(id: string): Promise<void> {
+  const db = await getAdminDb();
+  await db.collection('pages').doc(id).delete();
 }

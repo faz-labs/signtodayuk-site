@@ -575,9 +575,45 @@ export function HeroBannerManager() {
                           .filter(Boolean),
                       })
                     }
-                    placeholder="Enter up to 3 bullet points, one per line..."
+                    placeholder="Optional bullet points, one per line..."
                     className="w-full p-2.5 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-hidden focus:border-[#012169]"
                   />
+                </div>
+
+                {/* Slide Active & Schedule Dates */}
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
+                  <div className="flex items-center pt-4">
+                    <label className="flex items-center gap-2 text-xs font-bold text-slate-700 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={slide.isActive !== false}
+                        onChange={(e) => handleUpdateSlide(index, { isActive: e.target.checked })}
+                      />
+                      Slide Active (Visible)
+                    </label>
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-600 mb-1">
+                      Start Date (Optional)
+                    </label>
+                    <input
+                      type="date"
+                      value={slide.startDate || ''}
+                      onChange={(e) => handleUpdateSlide(index, { startDate: e.target.value })}
+                      className="w-full h-9 px-2.5 text-xs bg-slate-50 border border-slate-200 rounded-lg"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-600 mb-1">
+                      End Date (Optional)
+                    </label>
+                    <input
+                      type="date"
+                      value={slide.endDate || ''}
+                      onChange={(e) => handleUpdateSlide(index, { endDate: e.target.value })}
+                      className="w-full h-9 px-2.5 text-xs bg-slate-50 border border-slate-200 rounded-lg"
+                    />
+                  </div>
                 </div>
               </div>
 
@@ -604,7 +640,7 @@ export function HeroBannerManager() {
             <Images weight="duotone" className="h-12 w-12 text-slate-300 mx-auto mb-3" />
             <h3 className="text-sm font-bold text-slate-700">No Hero Banners Added</h3>
             <p className="text-xs text-slate-500 mt-1 mb-4">
-              Add your first 450px auto-sliding banner image for the storefront home page.
+              Add your first ~340px auto-sliding banner image for the storefront home page.
             </p>
             <button
               onClick={handleAddSlide}

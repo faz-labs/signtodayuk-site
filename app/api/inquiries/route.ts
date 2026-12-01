@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getProductById, submitInquiry } from '@/lib/db.server';
 import { sendInquiryEmail } from '@/lib/email';
 import { checkRateLimit } from '@/lib/adminAuth';
-import { calculatePerSqmPrice } from '@/lib/pricingEngine';
+import { calculateHardwareProductPrice, calculatePerSqmPrice } from '@/lib/pricing';
 import { InquiryType } from '@/lib/types';
 
 const ALLOWED_TYPES = new Set<InquiryType>(['call_me', 'quote', 'general']);
@@ -41,6 +41,10 @@ export async function POST(request: NextRequest) {
       productTitle,
       productContext,
       selectedOptions,
+      optionValues,
+      variantId,
+      variantName,
+      qty,
       details,
     } = body;
 
@@ -91,31 +95,80 @@ export async function POST(request: NextRequest) {
         : '') || 'General Product Inquiry';
     const cleanDetails = details && typeof details === 'string' ? details.trim() : '';
     const cleanOptions = sanitizeSelectedOptions(selectedOptions);
+    const cleanOptionValues = sanitizeSelectedOptions(optionValues);
+    const cleanVariantId =
+      typeof variantId === 'string' && variantId.trim() ? variantId.trim().slice(0, 120) : undefined;
+    const cleanVariantName =
+      typeof variantName === 'string' && variantName.trim() ? variantName.trim().slice(0, 160) : undefined;
 
-    // Server-side price verification (Section 6.2): never trust client-sent price
-    if (cleanProductId && body.calculator && typeof body.calculator === 'object') {
+    // Server-side price recomputation (Spec B9): never trust browser-sent price
+    let quotedPrice: number | undefined;
+    let priceSource: 'server' | 'none' = 'none';
+    let cleanCalculator:
+      | { widthMm: number; heightMm: number; qty: number; finishId?: string; finishName?: string }
+      | undefined;
+
+    if (cleanProductId) {
       try {
         const prod = await getProductById(cleanProductId);
-        if (prod && prod.pricingMode === 'per_sqm' && typeof prod.pricePerSqm === 'number') {
-          const calc = body.calculator as {
-            widthMm?: number;
-            heightMm?: number;
-            qty?: number;
-            finishName?: string;
-          };
-          const matchedFinish = prod.finishes?.find(
-            (f) => f.name.toLowerCase() === String(calc.finishName || '').toLowerCase()
-          );
-          const verified = calculatePerSqmPrice({
-            widthMm: Number(calc.widthMm) || 0,
-            heightMm: Number(calc.heightMm) || 0,
-            qty: Number(calc.qty) || 1,
-            pricePerSqm: prod.pricePerSqm,
-            finish: matchedFinish || null,
-            minCharge: prod.minChargeGbp,
-          });
-          if (verified.totalGbp > 0) {
-            cleanOptions['Verified Price (ex. Delivery & VAT)'] = `£${verified.totalGbp.toFixed(2)}`;
+        if (prod) {
+          if (
+            (prod.pricingMode === 'per_sqm' || prod.kind === 'material') &&
+            typeof prod.pricePerSqm === 'number' &&
+            body.calculator &&
+            typeof body.calculator === 'object'
+          ) {
+            const calc = body.calculator as {
+              widthMm?: number;
+              heightMm?: number;
+              qty?: number;
+              finishId?: string;
+              finishName?: string;
+            };
+            const wMm = Number(calc.widthMm) || 0;
+            const hMm = Number(calc.heightMm) || 0;
+            const cQty = Math.max(1, Math.floor(Number(calc.qty) || 1));
+            const matchedFinish = prod.finishes?.find(
+              (f) =>
+                (calc.finishId && f.id === calc.finishId) ||
+                f.name.toLowerCase() === String(calc.finishName || '').toLowerCase()
+            );
+            cleanCalculator = {
+              widthMm: wMm,
+              heightMm: hMm,
+              qty: cQty,
+              ...(matchedFinish?.id ? { finishId: matchedFinish.id } : {}),
+              ...(matchedFinish?.name ? { finishName: matchedFinish.name } : {}),
+            };
+            const verified = calculatePerSqmPrice({
+              widthMm: wMm,
+              heightMm: hMm,
+              qty: cQty,
+              pricePerSqm: prod.pricePerSqm,
+              finish: matchedFinish || null,
+              minCharge: prod.minChargeGbp,
+              minChargeSqm: prod.minChargeSqm,
+              maxWidthMm: prod.maxWidthMm,
+              maxHeightMm: prod.maxHeightMm,
+            });
+            if (verified.totalGbp > 0) {
+              quotedPrice = verified.totalGbp;
+              priceSource = 'server';
+              cleanOptions['Verified Price (ex. Delivery & VAT)'] = `£${verified.totalGbp.toFixed(2)}`;
+            }
+          } else if (!prod.hidePrice && !prod.hidePriceTable) {
+            const hwPrice = calculateHardwareProductPrice({
+              product: prod,
+              variantId: cleanVariantId,
+              variantName: cleanVariantName,
+              qty: Number(qty) || 1,
+              selectedOptions: cleanOptionValues,
+            });
+            if (hwPrice.totalGbp > 0) {
+              quotedPrice = hwPrice.totalGbp;
+              priceSource = 'server';
+              cleanOptions['Verified Price (ex. Delivery & VAT)'] = `£${hwPrice.totalGbp.toFixed(2)}`;
+            }
           }
         }
       } catch (verifyErr) {
@@ -135,6 +188,12 @@ export async function POST(request: NextRequest) {
         productId: cleanProductId,
         productTitle: cleanProductTitle,
         productContext: cleanProductContext,
+        variantId: cleanVariantId,
+        variantName: cleanVariantName,
+        optionValues: Object.keys(cleanOptionValues).length > 0 ? cleanOptionValues : undefined,
+        calculator: cleanCalculator,
+        quotedPrice,
+        priceSource,
         selectedOptions: cleanOptions,
         details: cleanDetails,
         status: 'pending',
@@ -181,6 +240,8 @@ export async function POST(request: NextRequest) {
       success: true,
       inquiryId,
       emailSent,
+      quotedPrice,
+      priceSource,
       message: 'Call back request received successfully.',
     });
   } catch (error: any) {

@@ -28,19 +28,7 @@ import {
 interface CategoryManagerProps {
   categories: CategoryConfig[];
   products?: Product[];
-  onCreateCategory: (cat: {
-    name: string;
-    slug?: string;
-    description?: string;
-    imageUrl?: string;
-    metaTitle?: string;
-    metaDescription?: string;
-    isBestSeller?: boolean;
-    navOrder?: number;
-    showInNav?: boolean;
-    navSide?: 'left' | 'right';
-    menuGroups?: CategoryMenuGroup[];
-  }) => Promise<void>;
+  onCreateCategory: (cat: CategoryConfig) => Promise<void>;
   onDeleteCategory: (categoryName: string) => Promise<void>;
   onUpdateCategory: (categoryName: string, updates: Partial<CategoryConfig>) => Promise<void>;
   onPurgeMockData?: () => Promise<{ categoriesDeleted: number; productsDeleted: number }>;
@@ -69,6 +57,11 @@ export function CategoryManager({
   // Form states for Add/Edit
   const [formName, setFormName] = useState('');
   const [formSlug, setFormSlug] = useState('');
+  const [formKind, setFormKind] = useState<'product' | 'material'>('product');
+  const [formParentId, setFormParentId] = useState('');
+  const [formBreadcrumbLabel, setFormBreadcrumbLabel] = useState('');
+  const [formIntroHtml, setFormIntroHtml] = useState('');
+  const [formOrder, setFormOrder] = useState<number>(10);
   const [formDescription, setFormDescription] = useState('');
   const [formImageUrl, setFormImageUrl] = useState('');
   const [formMetaTitle, setFormMetaTitle] = useState('');
@@ -154,6 +147,11 @@ export function CategoryManager({
   const handleOpenAdd = () => {
     setFormName('');
     setFormSlug('');
+    setFormKind('product');
+    setFormParentId('');
+    setFormBreadcrumbLabel('');
+    setFormIntroHtml('');
+    setFormOrder(categories.length + 1);
     setFormDescription('');
     setFormImageUrl('');
     setFormMetaTitle('');
@@ -172,6 +170,11 @@ export function CategoryManager({
     setEditingCategory(cat);
     setFormName(cat.name);
     setFormSlug(cat.slug || slugify(cat.name));
+    setFormKind(cat.kind === 'material' ? 'material' : 'product');
+    setFormParentId(cat.parentId || '');
+    setFormBreadcrumbLabel(cat.breadcrumbLabel || '');
+    setFormIntroHtml(cat.introHtml || '');
+    setFormOrder(typeof cat.order === 'number' ? cat.order : 10);
     setFormDescription(cat.description || '');
     setFormImageUrl(cat.imageUrl || '');
     setFormMetaTitle(cat.metaTitle || `${cat.name} | Sign Today`);
@@ -199,6 +202,11 @@ export function CategoryManager({
       await onCreateCategory({
         name: formName.trim(),
         slug: formSlug.trim() || slugify(formName),
+        kind: formKind,
+        parentId: formParentId.trim() || undefined,
+        breadcrumbLabel: formBreadcrumbLabel.trim() || undefined,
+        introHtml: formIntroHtml.trim() || undefined,
+        order: Number(formOrder) || 10,
         description: formDescription.trim(),
         imageUrl: formImageUrl.trim(),
         metaTitle: formMetaTitle.trim(),
@@ -233,6 +241,11 @@ export function CategoryManager({
       await onUpdateCategory(editingCategory.name, {
         name: formName.trim(),
         slug: formSlug.trim() || slugify(formName),
+        kind: formKind,
+        parentId: formParentId.trim() || undefined,
+        breadcrumbLabel: formBreadcrumbLabel.trim() || undefined,
+        introHtml: formIntroHtml.trim() || undefined,
+        order: Number(formOrder) || 10,
         description: formDescription.trim(),
         imageUrl: formImageUrl.trim(),
         metaTitle: formMetaTitle.trim(),
@@ -599,6 +612,68 @@ export function CategoryManager({
             </div>
           </div>
 
+          {/* Venture Storefront Listing Configuration (kind, parentId, breadcrumb, introHtml) */}
+          <div className="pt-2 border-t border-slate-100 space-y-3">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                  Listing Kind (URL Base)
+                </label>
+                <select
+                  value={formKind}
+                  onChange={(e) => setFormKind(e.target.value as 'product' | 'material')}
+                  className="w-full h-9 px-2.5 rounded-lg border border-slate-200 text-xs bg-white"
+                >
+                  <option value="product">Products (/products/...)</option>
+                  <option value="material">Materials (/materials/...)</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                  Parent Group (Optional)
+                </label>
+                <select
+                  value={formParentId}
+                  onChange={(e) => setFormParentId(e.target.value)}
+                  className="w-full h-9 px-2.5 rounded-lg border border-slate-200 text-xs bg-white"
+                >
+                  <option value="">Top Level Category</option>
+                  {categories
+                    .filter((c) => c.name !== formName)
+                    .map((c) => (
+                      <option key={c.id || c.name} value={c.id || c.slug || c.name}>
+                        {c.name}
+                      </option>
+                    ))}
+                </select>
+              </div>
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                  Breadcrumb Override
+                </label>
+                <input
+                  type="text"
+                  value={formBreadcrumbLabel}
+                  onChange={(e) => setFormBreadcrumbLabel(e.target.value)}
+                  placeholder="Optional short label"
+                  className="w-full h-9 px-2.5 rounded-lg border border-slate-200 text-xs bg-white"
+                />
+              </div>
+            </div>
+            <div>
+              <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                Rich Listing Intro HTML (fills first 2 grid cells on listing page)
+              </label>
+              <textarea
+                rows={3}
+                value={formIntroHtml}
+                onChange={(e) => setFormIntroHtml(e.target.value)}
+                placeholder="<p>Optional rich intro displayed inside the first two grid tiles...</p>"
+                className="w-full p-2.5 rounded-lg border border-slate-200 bg-white text-xs font-mono"
+              />
+            </div>
+          </div>
+
           {/* SEO Meta Fields */}
           <div className="pt-2 border-t border-slate-100 space-y-3">
             <div className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
@@ -798,6 +873,68 @@ export function CategoryManager({
                   className="w-full h-8 px-2.5 rounded-lg border border-slate-200 bg-white text-[11px] text-slate-700 focus:outline-hidden focus:border-[#012169]"
                 />
               </div>
+            </div>
+          </div>
+
+          {/* Venture Storefront Listing Configuration (kind, parentId, breadcrumb, introHtml) */}
+          <div className="pt-2 border-t border-slate-100 space-y-3">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                  Listing Kind (URL Base)
+                </label>
+                <select
+                  value={formKind}
+                  onChange={(e) => setFormKind(e.target.value as 'product' | 'material')}
+                  className="w-full h-9 px-2.5 rounded-lg border border-slate-200 text-xs bg-white"
+                >
+                  <option value="product">Products (/products/...)</option>
+                  <option value="material">Materials (/materials/...)</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                  Parent Group (Optional)
+                </label>
+                <select
+                  value={formParentId}
+                  onChange={(e) => setFormParentId(e.target.value)}
+                  className="w-full h-9 px-2.5 rounded-lg border border-slate-200 text-xs bg-white"
+                >
+                  <option value="">Top Level Category</option>
+                  {categories
+                    .filter((c) => c.name !== formName)
+                    .map((c) => (
+                      <option key={c.id || c.name} value={c.id || c.slug || c.name}>
+                        {c.name}
+                      </option>
+                    ))}
+                </select>
+              </div>
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                  Breadcrumb Override
+                </label>
+                <input
+                  type="text"
+                  value={formBreadcrumbLabel}
+                  onChange={(e) => setFormBreadcrumbLabel(e.target.value)}
+                  placeholder="Optional short label"
+                  className="w-full h-9 px-2.5 rounded-lg border border-slate-200 text-xs bg-white"
+                />
+              </div>
+            </div>
+            <div>
+              <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                Rich Listing Intro HTML (fills first 2 grid cells on listing page)
+              </label>
+              <textarea
+                rows={3}
+                value={formIntroHtml}
+                onChange={(e) => setFormIntroHtml(e.target.value)}
+                placeholder="<p>Optional rich intro displayed inside the first two grid tiles...</p>"
+                className="w-full p-2.5 rounded-lg border border-slate-200 bg-white text-xs font-mono"
+              />
             </div>
           </div>
 

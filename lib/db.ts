@@ -29,6 +29,7 @@ import {
   ProductVariantItem,
   ArtworkTemplateRow,
   ProfitTableConfig,
+  ProductSpecTable,
   SiteSettings,
 } from './types';
 import { DEFAULT_SITE_SETTINGS } from './siteSettings';
@@ -176,6 +177,7 @@ export interface ExternalPricingData {
   variants?: ProductVariantItem[];
   artworkTemplates?: ArtworkTemplateRow[];
   profitTable?: ProfitTableConfig;
+  specTable?: ProductSpecTable;
 }
 const memoryPricingCache: Map<string, { data: ExternalPricingData; timestamp: number }> = new Map();
 const MEMORY_CACHE_TTL_MS = 60 * 1000; // 60 seconds

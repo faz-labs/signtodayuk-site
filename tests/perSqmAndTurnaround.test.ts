@@ -54,10 +54,61 @@ describe('Per-SQM Calculator & Unit Conversions', () => {
         surchargePerSqm: 1.5,
       },
     });
-    // Per item: (3 * 10) + (2.5 + 3 * 1.5) = 30 + 7 = 37; qty 2 = 74
+    // 3 * 10 = 30 + (2.5 + 3 * 1.5) = 37; qty 2 = 74
     assert.equal(res.baseUnitPriceGbp, 30.0);
     assert.equal(res.finishSurchargePerUnitGbp, 7.0);
     assert.equal(res.totalGbp, 74.0);
+  });
+
+  test('4b. calculatePerSqmPrice supports minChargeSqm, maxWidthMm/maxHeightMm, and surchargeType', async () => {
+    const { calculateHardwareProductPrice } = await import('@/lib/pricing');
+
+    const withPercent = calculatePerSqmPrice({
+      widthMm: 1000,
+      heightMm: 500, // 0.5 sqm
+      qty: 1,
+      pricePerSqm: 20.0,
+      minChargeSqm: 1.0, // bumps billable area to 1.0 sqm => £20 base
+      maxWidthMm: 5000,
+      maxHeightMm: 2000,
+      finish: { name: 'Fire Retardant', surchargeType: 'percent', surchargeValue: 25 },
+    });
+    assert.equal(withPercent.billableAreaSqm, 1);
+    assert.equal(withPercent.baseUnitPriceGbp, 20);
+    assert.equal(withPercent.finishSurchargePerUnitGbp, 5);
+    assert.equal(withPercent.totalGbp, 25);
+    assert.equal(withPercent.exceedsLimit, false);
+
+    const overLimit = calculatePerSqmPrice({
+      widthMm: 6000,
+      heightMm: 1000,
+      qty: 1,
+      pricePerSqm: 10,
+      maxWidthMm: 5000,
+    });
+    assert.equal(overLimit.exceedsLimit, true);
+
+    const hw = calculateHardwareProductPrice({
+      product: {
+        title: 'Roller Banner',
+        slug: 'roller-banner',
+        description: '',
+        imageUrl: '',
+        price: 50,
+        category: 'Roller Banners',
+        isSameDayAvailable: false,
+        createdAt: 0,
+        updatedAt: 0,
+        variants: [
+          { id: 'v800', name: '800mm', priceGbp: 45 },
+          { id: 'v1000', name: '1000mm', priceGbp: 65 },
+        ],
+      },
+      variantId: 'v1000',
+      qty: 3,
+    });
+    assert.equal(hw.unitPriceGbp, 65);
+    assert.equal(hw.totalGbp, 195);
   });
 });
 

@@ -131,9 +131,29 @@ export function InquiryInbox({
                   </div>
 
                   {inquiry.productTitle && (
-                    <div className="text-xs text-[#012169] font-semibold flex items-center gap-1 bg-[#012169]/5 px-2.5 py-1 rounded-md max-w-fit">
+                    <div className="text-xs text-[#012169] font-semibold flex flex-wrap items-center gap-2 bg-[#012169]/5 px-2.5 py-1 rounded-md max-w-fit">
                       <Sparkle weight="fill" className="h-3.5 w-3.5" />
                       <span>Product: {inquiry.productTitle}</span>
+                      {inquiry.variantName && (
+                        <span className="px-1.5 py-0.5 rounded bg-white border border-blue-200 text-[10px]">
+                          Variant: {inquiry.variantName}
+                        </span>
+                      )}
+                      {typeof inquiry.quotedPrice === 'number' && inquiry.quotedPrice > 0 && (
+                        <span className="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 text-[10px] font-black">
+                          Verified Quote: £{inquiry.quotedPrice.toFixed(2)} ({inquiry.priceSource || 'server'})
+                        </span>
+                      )}
+                    </div>
+                  )}
+
+                  {inquiry.calculator && (
+                    <div className="text-[11px] font-semibold text-slate-700 bg-amber-50 border border-amber-200 px-2.5 py-1 rounded-lg inline-flex flex-wrap gap-2">
+                      <span>Size: {Math.round(inquiry.calculator.widthMm)} × {Math.round(inquiry.calculator.heightMm)} mm</span>
+                      <span>• Qty: {inquiry.calculator.qty}</span>
+                      {inquiry.calculator.finishName && (
+                        <span>• Finish: {inquiry.calculator.finishName}</span>
+                      )}
                     </div>
                   )}
 

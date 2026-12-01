@@ -49,15 +49,23 @@ export function normalizePrivateKey(raw?: string): string | undefined {
     .replace(/\\+n/g, '\n')
     .trim();
 
-  // Repair space-flattened PEM (e.g. if UI stripped newlines into spaces)
+  // Extract the exact PEM block so trailing inline comments (e.g. `# full PEM...`) never corrupt OpenSSL parsing
   const pemMatch = candidate.match(
-    /^(-----BEGIN [A-Z0-9 ]+-----)\s*([\s\S]+?)\s*(-----END [A-Z0-9 ]+-----)$/
+    /(-----BEGIN [A-Z0-9 ]+-----)([\s\S]+?)(-----END [A-Z0-9 ]+-----)/
   );
-  if (pemMatch && !candidate.includes('\n')) {
+  if (pemMatch) {
     const [, header, body, footer] = pemMatch;
-    const cleanBody = body.replace(/\s+/g, '');
-    const wrapped = cleanBody.match(/.{1,64}/g)?.join('\n') || cleanBody;
-    return `${header}\n${wrapped}\n${footer}\n`;
+    if (!body.includes('\n')) {
+      const cleanBody = body.replace(/\s+/g, '');
+      const wrapped = cleanBody.match(/.{1,64}/g)?.join('\n') || cleanBody;
+      return `${header}\n${wrapped}\n${footer}\n`;
+    }
+    const cleanLines = body
+      .split('\n')
+      .map((line) => line.trim())
+      .filter(Boolean)
+      .join('\n');
+    return `${header}\n${cleanLines}\n${footer}`;
   }
 
   return candidate;

@@ -1071,25 +1071,34 @@ export interface PerSqmCalculationInput {
   qty: number;
   pricePerSqm: number;
   finish?: {
+    id?: string;
     name?: string;
+    surchargeType?: 'none' | 'per_sqm' | 'per_item' | 'percent';
+    surchargeValue?: number;
     surchargeGbp?: number;
     surchargePerSqm?: number;
   } | null;
   minCharge?: number;
+  minChargeSqm?: number;
+  maxWidthMm?: number;
+  maxHeightMm?: number;
 }
 
 export interface PerSqmCalculationResult {
   areaSqm: number;
   totalAreaSqm: number;
+  billableAreaSqm: number;
   baseUnitPriceGbp: number;
   finishSurchargePerUnitGbp: number;
   unitPriceGbp: number;
   minChargeApplied: boolean;
+  exceedsLimit: boolean;
+  limitMessage?: string;
   totalGbp: number;
 }
 
 /**
- * Pure per-square-metre pricing calculator used by both the storefront sidebar
+ * Pure per-square-metre pricing calculator used by both the storefront material
  * calculator and server-side quote verification.
  */
 export function calculatePerSqmPrice(input: PerSqmCalculationInput): PerSqmCalculationResult {
@@ -1098,26 +1107,56 @@ export function calculatePerSqmPrice(input: PerSqmCalculationInput): PerSqmCalcu
   const qty = Math.max(1, Math.floor(Number(input.qty) || 1));
   const pricePerSqm = Math.max(0, Number(input.pricePerSqm) || 0);
   const minCharge = Math.max(0, Number(input.minCharge) || 0);
+  const minChargeSqm = Math.max(0, Number(input.minChargeSqm) || 0);
+  const maxWidthMm = Number(input.maxWidthMm) || 0;
+  const maxHeightMm = Number(input.maxHeightMm) || 0;
 
   if (!Number.isFinite(widthMm) || widthMm <= 0 || !Number.isFinite(heightMm) || heightMm <= 0) {
     return {
       areaSqm: 0,
       totalAreaSqm: 0,
+      billableAreaSqm: 0,
       baseUnitPriceGbp: 0,
       finishSurchargePerUnitGbp: 0,
       unitPriceGbp: 0,
       minChargeApplied: false,
+      exceedsLimit: false,
       totalGbp: 0,
     };
   }
 
-  const areaSqm = (widthMm / 1000) * (heightMm / 1000);
-  const totalAreaSqm = Number((areaSqm * qty).toFixed(4));
-  const baseUnitPrice = areaSqm * pricePerSqm;
+  const exceedsWidth = maxWidthMm > 0 && widthMm > maxWidthMm;
+  const exceedsHeight = maxHeightMm > 0 && heightMm > maxHeightMm;
+  const exceedsLimit = exceedsWidth || exceedsHeight;
+  const limitMessage = exceedsLimit
+    ? `Maximum size supported is ${maxWidthMm > 0 ? `${maxWidthMm}mm W` : 'unlimited'} × ${maxHeightMm > 0 ? `${maxHeightMm}mm H` : 'unlimited'}.`
+    : undefined;
 
-  const finishFlat = Math.max(0, Number(input.finish?.surchargeGbp) || 0);
-  const finishPerSqm = Math.max(0, Number(input.finish?.surchargePerSqm) || 0);
-  const finishSurchargePerUnit = finishFlat + areaSqm * finishPerSqm;
+  const areaSqm = (widthMm / 1000) * (heightMm / 1000);
+  const rawTotalArea = areaSqm * qty;
+  const billableTotalArea = minChargeSqm > 0 ? Math.max(rawTotalArea, minChargeSqm) : rawTotalArea;
+  const effectiveAreaPerUnit = billableTotalArea / qty;
+
+  const totalAreaSqm = Number(rawTotalArea.toFixed(4));
+  const baseUnitPrice = effectiveAreaPerUnit * pricePerSqm;
+
+  const sType = input.finish?.surchargeType;
+  const sVal = Math.max(0, Number(input.finish?.surchargeValue) || 0);
+  let finishSurchargePerUnit = 0;
+
+  if (sType && sType !== 'none' && sVal > 0) {
+    if (sType === 'per_sqm') {
+      finishSurchargePerUnit = effectiveAreaPerUnit * sVal;
+    } else if (sType === 'per_item') {
+      finishSurchargePerUnit = sVal;
+    } else if (sType === 'percent') {
+      finishSurchargePerUnit = baseUnitPrice * (sVal / 100);
+    }
+  } else if (!sType || sType !== 'none') {
+    const finishFlat = Math.max(0, Number(input.finish?.surchargeGbp) || 0);
+    const finishPerSqm = Math.max(0, Number(input.finish?.surchargePerSqm) || 0);
+    finishSurchargePerUnit = finishFlat + effectiveAreaPerUnit * finishPerSqm;
+  }
 
   const rawTotal = (baseUnitPrice + finishSurchargePerUnit) * qty;
   const minChargeApplied = minCharge > 0 && rawTotal < minCharge;
@@ -1128,10 +1167,13 @@ export function calculatePerSqmPrice(input: PerSqmCalculationInput): PerSqmCalcu
   return {
     areaSqm: Number(areaSqm.toFixed(4)),
     totalAreaSqm,
+    billableAreaSqm: Number(billableTotalArea.toFixed(4)),
     baseUnitPriceGbp: Number(baseUnitPrice.toFixed(2)),
     finishSurchargePerUnitGbp: Number(finishSurchargePerUnit.toFixed(2)),
     unitPriceGbp,
     minChargeApplied,
+    exceedsLimit,
+    limitMessage,
     totalGbp,
   };
 }

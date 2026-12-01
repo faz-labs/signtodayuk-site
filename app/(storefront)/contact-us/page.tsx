@@ -4,6 +4,7 @@ import { getSiteSettingsServer } from '@/lib/db.server';
 import { isPlaceholderValue, sanitizePhoneForHref } from '@/lib/siteSettings';
 import { isStoreOpenLondon } from '@/lib/turnaround';
 import { ContactForm } from '@/components/storefront/ContactForm';
+import { ContactMapClient } from '@/components/storefront/ContactMapClient';
 
 export const revalidate = 300;
 
@@ -41,97 +42,128 @@ export default async function ContactUsPage({
   const artworkEmail = !isPlaceholderValue(resolvedSettings.emails?.artwork)
     ? resolvedSettings.emails.artwork
     : '';
+  const geoLat = resolvedSettings.seo?.geoLat || '';
+  const geoLng = resolvedSettings.seo?.geoLng || '';
 
   return (
-    <div className="space-y-5">
-      <div className="bg-[var(--bg-card-2)] border border-white/10 p-5 space-y-2">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h1 className="text-2xl sm:text-3xl font-black text-white">Contact Us</h1>
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-3 vb-heading-rule">
+        <h1 className="text-2xl font-bold text-white">Contact Us</h1>
+        {(resolvedSettings.openingHours || []).length > 0 && (
           <span
-            className={`px-2 py-0.5 text-[11px] font-black rounded-xs ${
+            className={`px-2.5 py-1 text-xs font-black rounded-xs uppercase ${
               openStatus.isOpen
-                ? 'bg-[var(--success)] text-[#1a2200]'
+                ? 'bg-[var(--success)] text-white'
                 : 'bg-[var(--danger)] text-white'
             }`}
           >
-            {openStatus.statusText} NOW
+            {openStatus.statusText}
           </span>
-        </div>
-        <p className="text-sm text-[var(--text-muted)]">
-          Get in touch with {resolvedSettings.businessName || 'Sign Today'} for trade pricing, artwork queries, or express turnaround availability.
-        </p>
+        )}
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
-        <div className="md:col-span-7">
-          <ContactForm defaultSubject={subject || 'General Enquiry'} />
-        </div>
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        {/* Left Column: Status, Email, Address, Phone, Open Hours table, Coordinates (Spec A8) */}
+        <div className="lg:col-span-5 space-y-5">
+          <div className="bg-[var(--bg-panel)] border border-white/10 p-5 space-y-3 text-xs">
+            <h2 className="text-xl font-bold text-white vb-heading-rule">Trade Desk Details</h2>
 
-        <div className="md:col-span-5 space-y-4">
-          <div className="bg-[var(--bg-card-2)] border border-white/10 p-4 space-y-2.5 text-xs">
-            <h2 className="text-base font-bold text-white border-b border-white/15 pb-1.5">
-              Trade Desk Details
-            </h2>
+            {salesEmail && (
+              <div>
+                <span className="text-[var(--text-muted)] block">Sales Email</span>
+                <a href={`mailto:${salesEmail}`} className="vb-link font-bold text-sm">
+                  {salesEmail}
+                </a>
+              </div>
+            )}
+
+            {artworkEmail && (
+              <div>
+                <span className="text-[var(--text-muted)] block">Artwork Email</span>
+                <a href={`mailto:${artworkEmail}`} className="vb-link font-bold text-sm">
+                  {artworkEmail}
+                </a>
+              </div>
+            )}
+
             {phoneDisplay && (
               <div>
-                <span className="text-[var(--text-subtle)] block">Telephone</span>
+                <span className="text-[var(--text-muted)] block">Telephone</span>
                 <a
                   href={`tel:${phoneHref}`}
                   data-loc="contact_page"
-                  className="font-bold text-[var(--accent)] text-sm hover:underline"
+                  className="vb-link font-bold text-sm"
                 >
                   {phoneDisplay}
                 </a>
               </div>
             )}
-            {salesEmail && (
-              <div>
-                <span className="text-[var(--text-subtle)] block">Sales Email</span>
-                <a href={`mailto:${salesEmail}`} className="font-bold text-white hover:text-[var(--accent)]">
-                  {salesEmail}
-                </a>
-              </div>
-            )}
-            {artworkEmail && (
-              <div>
-                <span className="text-[var(--text-subtle)] block">Artwork / Trade Email</span>
-                <a href={`mailto:${artworkEmail}`} className="font-bold text-white hover:text-[var(--accent)]">
-                  {artworkEmail}
-                </a>
-              </div>
-            )}
+
             {addressDisplay && (
               <div>
-                <span className="text-[var(--text-subtle)] block">Address</span>
-                <p className="text-[var(--text-muted)] font-semibold">{addressDisplay}</p>
+                <span className="text-[var(--text-muted)] block">Address</span>
+                <p className="text-[var(--text-soft)] font-semibold whitespace-pre-line">
+                  {addressDisplay}
+                </p>
+              </div>
+            )}
+
+            {geoLat && geoLng && (
+              <div>
+                <span className="text-[var(--text-muted)] block">Co-ordinates</span>
+                <p className="text-[var(--text-soft)] font-mono">
+                  {geoLat}, {geoLng}
+                </p>
               </div>
             )}
           </div>
 
-          <div className="bg-[var(--bg-card-2)] border border-white/10 p-4 space-y-2 text-xs">
-            <h3 className="text-sm font-bold text-white border-b border-white/15 pb-1.5">
-              Opening Hours (UK Time)
-            </h3>
-            <ul className="space-y-1">
-              {(resolvedSettings.openingHours || []).map((entry) => (
-                <li key={entry.day} className="flex justify-between text-[var(--text-muted)]">
-                  <span className="font-semibold text-white">{entry.day}</span>
-                  <span>{entry.closed ? 'Closed' : `${entry.open} – ${entry.close}`}</span>
-                </li>
-              ))}
-            </ul>
-          </div>
-
-          <div className="bg-[var(--bg-panel)] border border-white/10 p-6 text-center text-xs text-[var(--text-subtle)]">
-            {addressDisplay ? (
-              <div className="space-y-2">
-                <div className="font-bold text-white">Location Map</div>
-                <p>{addressDisplay}</p>
-              </div>
+          <div className="bg-[var(--bg-panel)] border border-white/10 p-5 space-y-3 text-xs">
+            <h2 className="text-xl font-bold text-white vb-heading-rule">Open Hours</h2>
+            {(resolvedSettings.openingHours || []).length > 0 ? (
+              <table className="w-full text-left border-collapse">
+                <thead>
+                  <tr className="bg-[var(--bg-th)] text-white">
+                    <th className="px-3 py-1.5 font-bold">Day</th>
+                    <th className="px-3 py-1.5 font-bold text-right">Hours</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-white/10">
+                  {resolvedSettings.openingHours.map((entry) => (
+                    <tr key={entry.day} className="bg-[var(--bg-panel)]">
+                      <td className="px-3 py-1.5 font-semibold text-white">{entry.day}</td>
+                      <td className="px-3 py-1.5 text-right text-[var(--text-soft)]">
+                        {entry.closed ? 'Closed' : `${entry.open} – ${entry.close}`}
+                      </td>
+                    </tr>
+                  ))}
+                  {resolvedSettings.bankHolidayNote && (
+                    <tr className="bg-[var(--bg-panel)]">
+                      <td className="px-3 py-1.5 font-semibold text-white">Bank Holidays</td>
+                      <td className="px-3 py-1.5 text-right text-[var(--text-soft)]">
+                        {resolvedSettings.bankHolidayNote}
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
             ) : (
-              <div>Location map will appear once the business address is configured in Site Settings.</div>
+              <p className="text-[var(--text-muted)]">
+                Configure opening hours in CMS &rarr; Settings.
+              </p>
             )}
           </div>
+        </div>
+
+        {/* Right Column: Where to Find Us + Driving Directions + Contact Form (Spec A8) */}
+        <div className="lg:col-span-7 space-y-5">
+          <ContactMapClient
+            address={addressDisplay}
+            geoLat={geoLat}
+            geoLng={geoLng}
+            mapEmbedUrl={resolvedSettings.mapEmbedUrl}
+          />
+          <ContactForm defaultSubject={subject || 'General Enquiry'} />
         </div>
       </div>
     </div>

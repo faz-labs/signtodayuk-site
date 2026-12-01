@@ -10,8 +10,13 @@ export function getS3Config() {
   const accessKeyId = getEnvValue('AWS_ACCESS_KEY_ID');
   const secretAccessKey = getEnvValue('AWS_SECRET_ACCESS_KEY');
   const region = getEnvValue('AWS_REGION') || 'eu-west-2';
-  const bucketName = getEnvValue('AWS_S3_BUCKET_NAME');
-  const cloudFrontDomain = getEnvValue('AWS_CLOUDFRONT_DOMAIN');
+  const bucketName =
+    getEnvValue('AWS_S3_BUCKET_NAME') ||
+    getEnvValue('S3_BUCKET_NAME') ||
+    getEnvValue('AWS_BUCKET_NAME');
+  const cloudFrontDomain =
+    getEnvValue('AWS_CLOUDFRONT_DOMAIN') ||
+    getEnvValue('NEXT_PUBLIC_CLOUDFRONT_DOMAIN');
 
   return {
     accessKeyId,

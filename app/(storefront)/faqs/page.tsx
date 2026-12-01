@@ -1,6 +1,6 @@
 import React from 'react';
 import type { Metadata } from 'next';
-import { getSiteSettingsServer } from '@/lib/db.server';
+import { getFaqsServer, getSiteSettingsServer } from '@/lib/db.server';
 import { getFaqSchema } from '@/lib/geo-aeo-schemas';
 import { FaqAccordionClient } from '@/components/storefront/FaqAccordionClient';
 
@@ -10,22 +10,43 @@ export const metadata: Metadata = {
   title: 'Frequently Asked Questions',
 };
 
+function stripHtmlTags(html: string): string {
+  return html.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
+}
+
 export default async function FaqsPage() {
-  const settings = await getSiteSettingsServer().catch(() => undefined);
-  const faqs = settings?.faqs || [];
+  const [cmsFaqs, settings] = await Promise.all([
+    getFaqsServer(false).catch(() => []),
+    getSiteSettingsServer().catch(() => undefined),
+  ]);
+
+  const combined =
+    cmsFaqs.length > 0
+      ? cmsFaqs
+      : (settings?.faqs || []).map((f, idx) => ({
+          id: `legacy-${idx}`,
+          question: f.question,
+          answerHtml: f.answer,
+          category: 'General',
+        }));
+
+  const schemaFaqs = combined.map((f) => ({
+    question: f.question,
+    answer: stripHtmlTags('answerHtml' in f ? f.answerHtml || '' : ''),
+  }));
 
   return (
-    <div className="space-y-4">
-      {faqs.length > 0 && (
+    <div className="space-y-6">
+      {schemaFaqs.length > 0 && (
         <script
           type="application/ld+json"
-          dangerouslySetInnerHTML={{ __html: JSON.stringify(getFaqSchema(faqs)) }}
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(getFaqSchema(schemaFaqs)) }}
         />
       )}
-      <div className="bg-[var(--bg-card-2)] border border-white/10 p-5 space-y-1.5">
-        <h1 className="text-2xl sm:text-3xl font-black text-white">Frequently Asked Questions</h1>
-      </div>
-      <FaqAccordionClient faqs={faqs} />
+      <h1 className="text-2xl font-bold text-white vb-heading-rule">
+        Frequently Asked Questions
+      </h1>
+      <FaqAccordionClient faqs={combined} />
     </div>
   );
 }
