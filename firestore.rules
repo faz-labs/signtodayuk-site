@@ -1,0 +1,73 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Admin check requires a Firebase Auth user with the `{ admin: true }` custom claim.
+    function isAdmin() {
+      return request.auth != null && request.auth.token.admin == true;
+    }
+
+    // Products & decoupled pricing subcollections: public read, admin-only client write.
+    // Server API routes use Firebase Admin SDK (bypasses rules).
+    match /products/{productId} {
+      allow read: if true;
+      allow write: if isAdmin();
+
+      match /{sub=**} {
+        allow read: if true;
+        allow write: if isAdmin();
+      }
+    }
+
+    // Categories, hero slides, landing sections, artwork guides, reviews, posts, and site settings:
+    // public read, admin-only write.
+    match /categories/{categoryId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    match /hero_slides/{slideId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    match /landing_sections/{sectionId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    match /artwork_guides/{guideId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    match /reviews/{reviewId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    match /site_settings/{settingId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    match /posts/{postId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    // Inquiries: all storefront forms route through server API (/api/inquiries, /api/contact,
+    // /api/upload-order) using Admin SDK, so direct browser creation is disabled.
+    match /inquiries/{inquiryId} {
+      allow read, update, delete: if isAdmin();
+      allow create: if false;
+    }
+
+    // Admin audit logs: readable by admins only; written exclusively by Admin SDK.
+    match /admin_audit_logs/{logId} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
+  }
+}

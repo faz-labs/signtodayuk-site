@@ -1,0 +1,511 @@
+import { getAdminDb, getAdminFieldValue, hasAdminSdkCredentials } from './firebaseAdmin';
+import {
+  ArtworkTemplateRow,
+  Inquiry,
+  PriceMatrixConfig,
+  Product,
+  ProductInput,
+  ProductVariantItem,
+  ProfitTableConfig,
+  QuantityTier,
+  ReviewInput,
+  ReviewItem,
+  SiteSettings,
+} from './types';
+import { DEFAULT_SITE_SETTINGS } from './siteSettings';
+import { cleanFirestoreData, slugify } from './utils';
+
+if (typeof window !== 'undefined') {
+  throw new Error('lib/db.server must only be imported on the server.');
+}
+
+async function resolveProductDocId(idOrSlug: string): Promise<string | null> {
+  const db = await getAdminDb();
+  const decoded = decodeURIComponent(idOrSlug).trim();
+
+  const directSnap = await db.collection('products').doc(decoded).get();
+  if (directSnap.exists) {
+    return directSnap.id;
+  }
+
+  const slugSnap = await db.collection('products').where('slug', '==', decoded).limit(1).get();
+  if (!slugSnap.empty) {
+    return slugSnap.docs[0].id;
+  }
+
+  if (idOrSlug !== decoded) {
+    const rawSlugSnap = await db.collection('products').where('slug', '==', idOrSlug).limit(1).get();
+    if (!rawSlugSnap.empty) {
+      return rawSlugSnap.docs[0].id;
+    }
+  }
+
+  const allSnap = await db.collection('products').get();
+  const targetLower = decoded.toLowerCase();
+  const found = allSnap.docs.find((d) => {
+    const data = d.data() as any;
+    const prodSlug = (data.slug || '').toLowerCase().trim();
+    return prodSlug === targetLower || d.id === decoded || d.id === idOrSlug || data.id === idOrSlug;
+  });
+  return found ? found.id : null;
+}
+
+export interface ExternalPricingPayload {
+  variantQuantityTiers?: Record<string, QuantityTier[]>;
+  priceMatrix?: PriceMatrixConfig;
+  variants?: ProductVariantItem[];
+  artworkTemplates?: ArtworkTemplateRow[];
+  profitTable?: ProfitTableConfig;
+}
+
+export async function saveProductPricingData(
+  productId: string,
+  pricingData: ExternalPricingPayload
+): Promise<void> {
+  if (!productId) return;
+  const db = await getAdminDb();
+  const targetDocId = (await resolveProductDocId(productId)) || productId;
+  const cleanData = cleanFirestoreData(pricingData);
+  await db
+    .collection('products')
+    .doc(targetDocId)
+    .collection('pricingData')
+    .doc('default')
+    .set(cleanData, { merge: true });
+}
+
+export async function getProductPricingData(
+  productId: string
+): Promise<ExternalPricingPayload | null> {
+  if (!productId) return null;
+  const db = await getAdminDb();
+  const targetDocId = (await resolveProductDocId(productId)) || productId;
+  const subSnap = await db
+    .collection('products')
+    .doc(targetDocId)
+    .collection('pricingData')
+    .doc('default')
+    .get();
+
+  if (!subSnap.exists) {
+    return null;
+  }
+
+  const data = subSnap.data() as any;
+  return {
+    variantQuantityTiers: data.variantQuantityTiers,
+    priceMatrix: data.priceMatrix,
+    variants: data.variants,
+    artworkTemplates: data.artworkTemplates,
+    profitTable: data.profitTable,
+  };
+}
+
+export async function getProducts(
+  category?: string,
+  includeInactive: boolean = false
+): Promise<Product[]> {
+  const db = await getAdminDb();
+  const snap = category
+    ? await db.collection('products').where('category', '==', category).get()
+    : await db.collection('products').get();
+
+  const products = snap.docs.map((d) => {
+    const data = d.data() as any;
+    const { variantQuantityTiers, priceMatrix, ...summary } = data;
+    return {
+      id: d.id,
+      ...summary,
+      title: data.title || '',
+      category: data.category || '',
+      subcategory: data.subcategory || '',
+      price: typeof data.price === 'number' ? data.price : Number(data.price) || 0,
+    };
+  }) as Product[];
+
+  return includeInactive ? products : products.filter((p) => p.isActive !== false);
+}
+
+export async function getProductById(idOrSlug: string): Promise<Product | null> {
+  if (!idOrSlug) return null;
+  const db = await getAdminDb();
+  const decoded = decodeURIComponent(idOrSlug).trim();
+  let resolvedProduct: Product | null = null;
+
+  const slugSnap = await db.collection('products').where('slug', '==', decoded).limit(1).get();
+  if (!slugSnap.empty) {
+    const firstDoc = slugSnap.docs[0];
+    resolvedProduct = { id: firstDoc.id, ...firstDoc.data() } as Product;
+  }
+
+  if (!resolvedProduct && idOrSlug !== decoded) {
+    const rawSlugSnap = await db.collection('products').where('slug', '==', idOrSlug).limit(1).get();
+    if (!rawSlugSnap.empty) {
+      const firstDoc = rawSlugSnap.docs[0];
+      resolvedProduct = { id: firstDoc.id, ...firstDoc.data() } as Product;
+    }
+  }
+
+  if (!resolvedProduct) {
+    const directSnap = await db.collection('products').doc(decoded).get();
+    if (directSnap.exists) {
+      resolvedProduct = { id: directSnap.id, ...directSnap.data() } as Product;
+    }
+  }
+
+  if (!resolvedProduct) {
+    const allSnap = await db.collection('products').get();
+    const targetLower = decoded.toLowerCase();
+    for (const d of allSnap.docs) {
+      const data = d.data() as any;
+      const prodSlug = (data.slug || '').toLowerCase().trim();
+      if (prodSlug === targetLower || d.id === decoded || d.id === idOrSlug) {
+        resolvedProduct = { id: d.id, ...data } as Product;
+        break;
+      }
+    }
+  }
+
+  if (resolvedProduct) {
+    const productId = resolvedProduct.id || resolvedProduct.slug;
+    if (
+      resolvedProduct.pricingDataExternal ||
+      (!resolvedProduct.variantQuantityTiers && !resolvedProduct.priceMatrix)
+    ) {
+      const externalPricing = await getProductPricingData(productId);
+      if (externalPricing) {
+        if (externalPricing.variantQuantityTiers) {
+          resolvedProduct.variantQuantityTiers = externalPricing.variantQuantityTiers;
+        }
+        if (externalPricing.priceMatrix) {
+          resolvedProduct.priceMatrix = externalPricing.priceMatrix;
+        }
+        if (externalPricing.variants) {
+          resolvedProduct.variants = externalPricing.variants;
+        }
+        if (externalPricing.artworkTemplates) {
+          resolvedProduct.artworkTemplates = externalPricing.artworkTemplates;
+        }
+        if (externalPricing.profitTable) {
+          resolvedProduct.profitTable = externalPricing.profitTable;
+        }
+      }
+    }
+  }
+
+  return resolvedProduct;
+}
+
+export async function createProduct(productInput: ProductInput): Promise<Product> {
+  const db = await getAdminDb();
+  const slug = productInput.slug || slugify(productInput.title);
+
+  let safeQuantityTiers = productInput.quantityTiers;
+  if (typeof safeQuantityTiers === 'string') {
+    try {
+      safeQuantityTiers = JSON.parse(safeQuantityTiers);
+    } catch {}
+  }
+
+  const variantKeysCount = productInput.variantQuantityTiers
+    ? Object.keys(productInput.variantQuantityTiers).length
+    : 0;
+  const hasExtendedLargeData =
+    (productInput.variants?.length || 0) > 10 ||
+    (productInput.artworkTemplates?.length || 0) > 10 ||
+    (productInput.profitTable?.rows?.length || 0) > 10;
+  const isLargePricingData =
+    variantKeysCount > 5 ||
+    Boolean(productInput.priceMatrix) ||
+    hasExtendedLargeData ||
+    Boolean(productInput.pricingDataExternal);
+
+  const newProduct: Product = {
+    ...productInput,
+    quantityTiers: Array.isArray(safeQuantityTiers) ? safeQuantityTiers : productInput.quantityTiers,
+    slug,
+    pricingDataExternal: isLargePricingData ? true : productInput.pricingDataExternal,
+    createdAt: Date.now(),
+    updatedAt: Date.now(),
+  };
+
+  const pricingPayload: ExternalPricingPayload = {
+    variantQuantityTiers: productInput.variantQuantityTiers,
+    priceMatrix: productInput.priceMatrix,
+    variants: hasExtendedLargeData ? productInput.variants : undefined,
+    artworkTemplates: hasExtendedLargeData ? productInput.artworkTemplates : undefined,
+    profitTable: hasExtendedLargeData ? productInput.profitTable : undefined,
+  };
+
+  if (isLargePricingData) {
+    delete (newProduct as any).variantQuantityTiers;
+    delete (newProduct as any).priceMatrix;
+    if (hasExtendedLargeData) {
+      delete (newProduct as any).variants;
+      delete (newProduct as any).artworkTemplates;
+      delete (newProduct as any).profitTable;
+    }
+  }
+
+  const cleanData = cleanFirestoreData(newProduct);
+  const docRef = await db.collection('products').add(cleanData);
+  newProduct.id = docRef.id;
+
+  if (isLargePricingData) {
+    await db
+      .collection('products')
+      .doc(docRef.id)
+      .collection('pricingData')
+      .doc('default')
+      .set(cleanFirestoreData(pricingPayload), { merge: true });
+    newProduct.variantQuantityTiers = pricingPayload.variantQuantityTiers;
+    newProduct.priceMatrix = pricingPayload.priceMatrix;
+    if (pricingPayload.variants) newProduct.variants = pricingPayload.variants;
+    if (pricingPayload.artworkTemplates) newProduct.artworkTemplates = pricingPayload.artworkTemplates;
+    if (pricingPayload.profitTable) newProduct.profitTable = pricingPayload.profitTable;
+  }
+
+  return newProduct;
+}
+
+export async function updateProduct(
+  id: string,
+  updates: Partial<Product>
+): Promise<Product | null> {
+  const db = await getAdminDb();
+
+  let safeQuantityTiers = updates.quantityTiers;
+  if (typeof safeQuantityTiers === 'string') {
+    try {
+      safeQuantityTiers = JSON.parse(safeQuantityTiers);
+    } catch {}
+  }
+
+  const payload: any = {
+    ...updates,
+    ...(safeQuantityTiers !== undefined
+      ? { quantityTiers: Array.isArray(safeQuantityTiers) ? safeQuantityTiers : updates.quantityTiers }
+      : {}),
+    updatedAt: Date.now(),
+  };
+
+  const isDiscountCleared = updates.discountedPrice === null;
+  const isVariantTiersCleared =
+    updates.variantQuantityTiers === null ||
+    (updates.variantQuantityTiers !== undefined &&
+      typeof updates.variantQuantityTiers === 'object' &&
+      Object.keys(updates.variantQuantityTiers).length === 0);
+
+  const hasVariantsInUpdate = updates.variantQuantityTiers !== undefined;
+  const hasMatrixInUpdate = updates.priceMatrix !== undefined;
+  const variantKeysCount = updates.variantQuantityTiers
+    ? Object.keys(updates.variantQuantityTiers).length
+    : 0;
+  const isLargePricing =
+    variantKeysCount > 5 || Boolean(updates.priceMatrix) || updates.pricingDataExternal === true;
+
+  const targetDocId = await resolveProductDocId(id);
+  if (!targetDocId) {
+    return null;
+  }
+
+  if (isLargePricing && (hasVariantsInUpdate || hasMatrixInUpdate)) {
+    payload.pricingDataExternal = true;
+    const pricingPayload: any = {};
+    if (hasVariantsInUpdate) pricingPayload.variantQuantityTiers = updates.variantQuantityTiers;
+    if (hasMatrixInUpdate) pricingPayload.priceMatrix = updates.priceMatrix;
+
+    await db
+      .collection('products')
+      .doc(targetDocId)
+      .collection('pricingData')
+      .doc('default')
+      .set(cleanFirestoreData(pricingPayload), { merge: true });
+
+    delete payload.variantQuantityTiers;
+    delete payload.priceMatrix;
+  }
+
+  const cleanData: any = cleanFirestoreData(payload);
+  if (isDiscountCleared || isVariantTiersCleared) {
+    const FieldValue = await getAdminFieldValue();
+    if (isDiscountCleared) {
+      cleanData.discountedPrice = FieldValue.delete();
+    }
+    if (isVariantTiersCleared) {
+      cleanData.variantQuantityTiers = FieldValue.delete();
+    }
+  }
+
+  await db.collection('products').doc(targetDocId).update(cleanData);
+  const updatedSnap = await db.collection('products').doc(targetDocId).get();
+  if (!updatedSnap.exists) {
+    return { id: targetDocId, ...payload } as Product;
+  }
+  return { id: updatedSnap.id, ...updatedSnap.data() } as Product;
+}
+
+export async function submitInquiry(
+  inquiry: Omit<Inquiry, 'id' | 'createdAt'>
+): Promise<{ success: boolean; id?: string }> {
+  const db = await getAdminDb();
+  const payload = cleanFirestoreData({
+    ...inquiry,
+    status: inquiry.status || 'pending',
+    createdAt: Date.now(),
+  });
+  const docRef = await db.collection('inquiries').add(payload);
+  return { success: true, id: docRef.id };
+}
+
+export async function getReviews(): Promise<ReviewItem[]> {
+  const db = await getAdminDb();
+  const snap = await db.collection('reviews').get();
+  const reviews: ReviewItem[] = snap.docs.map((d) => ({
+    ...(d.data() as any),
+    id: d.id,
+  }));
+  reviews.sort(
+    (a, b) => (a.order ?? 999) - (b.order ?? 999) || (b.createdAt || 0) - (a.createdAt || 0)
+  );
+  return reviews;
+}
+
+export async function createReview(input: ReviewInput): Promise<ReviewItem> {
+  const db = await getAdminDb();
+  const payload: any = {
+    ...input,
+    createdAt: Date.now(),
+    updatedAt: Date.now(),
+  };
+  delete payload.id;
+  const cleanData = cleanFirestoreData(payload);
+  const docRef = await db.collection('reviews').add(cleanData);
+  return {
+    id: docRef.id,
+    ...cleanData,
+  } as ReviewItem;
+}
+
+export async function updateReview(
+  id: string,
+  updates: Partial<ReviewItem>
+): Promise<ReviewItem | null> {
+  const db = await getAdminDb();
+  const payload: any = {
+    ...updates,
+    updatedAt: Date.now(),
+  };
+  delete payload.id;
+  const cleanData = cleanFirestoreData(payload);
+
+  const directRef = db.collection('reviews').doc(id);
+  const directSnap = await directRef.get();
+
+  if (directSnap.exists) {
+    await directRef.update(cleanData);
+    return { id: directSnap.id, ...directSnap.data(), ...cleanData } as ReviewItem;
+  }
+
+  const legacySnap = await db.collection('reviews').where('id', '==', id).get();
+  if (legacySnap.empty) {
+    return null;
+  }
+
+  let updatedDoc: ReviewItem | null = null;
+  for (const d of legacySnap.docs) {
+    await db.collection('reviews').doc(d.id).update(cleanData);
+    updatedDoc = { id: d.id, ...d.data(), ...cleanData } as ReviewItem;
+  }
+  return updatedDoc;
+}
+
+export async function deleteReview(id: string): Promise<boolean> {
+  const db = await getAdminDb();
+  const directRef = db.collection('reviews').doc(id);
+  const directSnap = await directRef.get();
+  if (directSnap.exists) {
+    await directRef.delete();
+  }
+
+  const legacySnap = await db.collection('reviews').where('id', '==', id).get();
+  for (const d of legacySnap.docs) {
+    await db.collection('reviews').doc(d.id).delete();
+  }
+
+  return true;
+}
+
+export async function getSiteSettingsServer(): Promise<SiteSettings> {
+  try {
+    if (!hasAdminSdkCredentials()) {
+      return DEFAULT_SITE_SETTINGS;
+    }
+    const db = await getAdminDb();
+    const snap = await db.collection('site_settings').doc('main').get();
+    if (!snap.exists) {
+      return DEFAULT_SITE_SETTINGS;
+    }
+    const data = snap.data() as Partial<SiteSettings>;
+    return {
+      ...DEFAULT_SITE_SETTINGS,
+      ...data,
+      emails: { ...DEFAULT_SITE_SETTINGS.emails, ...(data.emails || {}) },
+      socialLinks: { ...DEFAULT_SITE_SETTINGS.socialLinks, ...(data.socialLinks || {}) },
+      footerLinks: { ...DEFAULT_SITE_SETTINGS.footerLinks, ...(data.footerLinks || {}) },
+      seo: { ...DEFAULT_SITE_SETTINGS.seo, ...(data.seo || {}) },
+      tradePromo: {
+        ...DEFAULT_SITE_SETTINGS.tradePromo,
+        ...(data.tradePromo || {}),
+        enabled: data.tradePromo?.enabled ?? DEFAULT_SITE_SETTINGS.tradePromo?.enabled ?? true,
+      },
+    };
+  } catch (err) {
+    console.warn('getSiteSettingsServer fallback to defaults:', err);
+    return DEFAULT_SITE_SETTINGS;
+  }
+}
+
+export async function updateSiteSettingsServer(updates: Partial<SiteSettings>): Promise<SiteSettings> {
+  const db = await getAdminDb();
+  const current = await getSiteSettingsServer();
+  const merged: SiteSettings = {
+    ...current,
+    ...updates,
+    emails: { ...current.emails, ...(updates.emails || {}) },
+    socialLinks: { ...current.socialLinks, ...(updates.socialLinks || {}) },
+    footerLinks: { ...current.footerLinks, ...(updates.footerLinks || {}) },
+    seo: { ...current.seo, ...(updates.seo || {}) },
+    updatedAt: Date.now(),
+  };
+  await db.collection('site_settings').doc('main').set(cleanFirestoreData(merged), { merge: true });
+  return merged;
+}
+
+export async function logAdminAudit(entry: {
+  action: string;
+  identity: string;
+  slug?: string;
+  productCount?: number;
+  dryRun?: boolean;
+  summary: string;
+  clientIp?: string;
+}): Promise<void> {
+  try {
+    if (!hasAdminSdkCredentials()) {
+      console.warn('[AdminAudit]', entry.action, entry.identity, entry.summary);
+      return;
+    }
+    const db = await getAdminDb();
+    await db.collection('admin_audit_logs').add(
+      cleanFirestoreData({
+        ...entry,
+        timestamp: Date.now(),
+        dateIso: new Date().toISOString(),
+        createdAt: Date.now(),
+      })
+    );
+  } catch (err) {
+    console.warn('Could not write admin audit log via Admin SDK:', err);
+  }
+}

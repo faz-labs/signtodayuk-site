@@ -1,0 +1,625 @@
+'use client';
+
+import React, { useState, useEffect } from 'react';
+import { SiteSettings, OpeningHourEntry, TrustLogoItem, FooterLinkItem } from '@/lib/types';
+import { DEFAULT_SITE_SETTINGS } from '@/lib/siteSettings';
+import { getSiteSettings, saveSiteSettings } from '@/lib/db';
+import { getAdminAuthHeaders } from '@/lib/auth-context';
+import { convertAndOptimizeImage } from '@/lib/image-optimizer';
+import { Button } from '@/components/ui/Button';
+import {
+  CheckCircle,
+  WarningCircle,
+  FloppyDisk,
+  Plus,
+  Trash,
+  UploadSimple,
+  Clock,
+  Globe,
+  Buildings,
+  ShareNetwork,
+} from '@phosphor-icons/react';
+
+export function SiteSettingsManager() {
+  const [settings, setSettings] = useState<SiteSettings>(DEFAULT_SITE_SETTINGS);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [notice, setNotice] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+  const [bankHolidaysText, setBankHolidaysText] = useState('');
+
+  useEffect(() => {
+    let active = true;
+    getSiteSettings()
+      .then((loaded) => {
+        if (!active) return;
+        setSettings(loaded);
+        setBankHolidaysText((loaded.bankHolidays || []).join(', '));
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const showToast = (type: 'success' | 'error', text: string) => {
+    setNotice({ type, text });
+    setTimeout(() => setNotice(null), 4000);
+  };
+
+  const handleSave = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSaving(true);
+    try {
+      const bankHolidays = bankHolidaysText
+        .split(/[,\n]/)
+        .map((s) => s.trim())
+        .filter((s) => /^\d{4}-\d{2}-\d{2}$/.test(s));
+
+      const payload: SiteSettings = {
+        ...settings,
+        bankHolidays,
+      };
+
+      // Save via server API if authenticated, and also sync client Firestore/local cache
+      const headers = await getAdminAuthHeaders();
+      if (headers.Authorization) {
+        const res = await fetch('/api/site-settings', {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json', ...headers },
+          body: JSON.stringify(payload),
+        });
+        if (!res.ok) {
+          const err = await res.json().catch(() => ({}));
+          throw new Error(err.error || 'Failed to persist site settings on server.');
+        }
+      }
+
+      const saved = await saveSiteSettings(payload);
+      setSettings(saved);
+      showToast('success', 'Site settings saved successfully.');
+    } catch (err: any) {
+      showToast('error', err.message || 'Failed to save site settings.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const uploadSingleImage = async (file: File): Promise<string> => {
+    const optimized = await convertAndOptimizeImage(file);
+    const fd = new FormData();
+    fd.append('files', optimized);
+    const headers = await getAdminAuthHeaders();
+    const res = await fetch('/api/upload', { method: 'POST', headers, body: fd });
+    const data = await res.json();
+    if (!res.ok || !data.urls?.[0]) {
+      throw new Error(data.error || 'Image upload failed.');
+    }
+    return data.urls[0];
+  };
+
+  const updateHour = (idx: number, patch: Partial<OpeningHourEntry>) => {
+    setSettings((prev) => {
+      const next = [...(prev.openingHours || [])];
+      next[idx] = { ...next[idx], ...patch };
+      return { ...prev, openingHours: next };
+    });
+  };
+
+  const addTrustLogo = () => {
+    setSettings((prev) => ({
+      ...prev,
+      trustLogos: [...(prev.trustLogos || []), { id: `logo-${Date.now()}`, name: '', imageUrl: '' }],
+    }));
+  };
+
+  const updateTrustLogo = (idx: number, patch: Partial<TrustLogoItem>) => {
+    setSettings((prev) => {
+      const next = [...(prev.trustLogos || [])];
+      next[idx] = { ...next[idx], ...patch };
+      return { ...prev, trustLogos: next };
+    });
+  };
+
+  const removeTrustLogo = (idx: number) => {
+    setSettings((prev) => ({
+      ...prev,
+      trustLogos: (prev.trustLogos || []).filter((_, i) => i !== idx),
+    }));
+  };
+
+  const updateFooterLinkList = (
+    key: 'aboutService' | 'resellerResources' | 'legalLinks',
+    idx: number,
+    patch: Partial<FooterLinkItem>
+  ) => {
+    setSettings((prev) => {
+      const list = [...(prev.footerLinks?.[key] || [])];
+      list[idx] = { ...list[idx], ...patch };
+      return {
+        ...prev,
+        footerLinks: { ...prev.footerLinks, [key]: list },
+      };
+    });
+  };
+
+  if (loading) {
+    return (
+      <div className="p-8 bg-white rounded-2xl border border-slate-200 text-sm text-slate-500">
+        Loading site settings...
+      </div>
+    );
+  }
+
+  return (
+    <form onSubmit={handleSave} className="space-y-6 font-sans">
+      {notice && (
+        <div
+          className={`p-3.5 rounded-xl border text-xs font-bold flex items-center gap-2 ${
+            notice.type === 'success'
+              ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+              : 'bg-rose-50 border-rose-200 text-rose-700'
+          }`}
+        >
+          {notice.type === 'success' ? (
+            <CheckCircle weight="fill" className="h-4 w-4 text-emerald-600" />
+          ) : (
+            <WarningCircle weight="fill" className="h-4 w-4 text-rose-600" />
+          )}
+          <span>{notice.text}</span>
+        </div>
+      )}
+
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white p-5 rounded-2xl border border-slate-200">
+        <div>
+          <h2 className="text-lg font-black text-slate-900">Site Settings &amp; Business Config</h2>
+          <p className="text-xs text-slate-500 mt-0.5">
+            Stored in <code className="bg-slate-100 px-1.5 py-0.5 rounded">site_settings/main</code>. Drives header, sidebar turnaround, opening status, footer, trust logos, and SEO metadata.
+          </p>
+        </div>
+        <Button type="submit" variant="uk-blue" size="sm" isLoading={saving}>
+          <FloppyDisk weight="bold" className="h-4 w-4 mr-1.5" />
+          <span>Save Settings</span>
+        </Button>
+      </div>
+
+      {/* 1. Business & Contact */}
+      <div className="bg-white p-6 rounded-2xl border border-slate-200 space-y-4">
+        <div className="flex items-center gap-2 text-sm font-black text-slate-900 border-b border-slate-100 pb-3">
+          <Buildings weight="bold" className="h-4 w-4 text-blue-600" />
+          <span>Business Identity &amp; Contact</span>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+          <div>
+            <label className="block text-xs font-bold text-slate-700 mb-1">Trading Name</label>
+            <input
+              type="text"
+              value={settings.businessName}
+              onChange={(e) => setSettings({ ...settings, businessName: e.target.value })}
+              className="w-full h-10 px-3 rounded-xl border border-slate-200 text-xs"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-bold text-slate-700 mb-1">Legal Business Name</label>
+            <input
+              type="text"
+              value={settings.legalName}
+              onChange={(e) => setSettings({ ...settings, legalName: e.target.value })}
+              className="w-full h-10 px-3 rounded-xl border border-slate-200 text-xs"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-bold text-slate-700 mb-1">Company Number</label>
+            <input
+              type="text"
+              value={settings.companyNo}
+              onChange={(e) => setSettings({ ...settings, companyNo: e.target.value })}
+              className="w-full h-10 px-3 rounded-xl border border-slate-200 text-xs"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-bold text-slate-700 mb-1">VAT Number</label>
+            <input
+              type="text"
+              value={settings.vatNo}
+              onChange={(e) => setSettings({ ...settings, vatNo: e.target.value })}
+              className="w-full h-10 px-3 rounded-xl border border-slate-200 text-xs"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-bold text-slate-700 mb-1">Telephone</label>
+            <input
+              type="text"
+              value={settings.phone}
+              onChange={(e) => setSettings({ ...settings, phone: e.target.value })}
+              className="w-full h-10 px-3 rounded-xl border border-slate-200 text-xs"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-bold text-slate-700 mb-1">WhatsApp Number</label>
+            <input
+              type="text"
+              value={settings.whatsapp}
+              onChange={(e) => setSettings({ ...settings, whatsapp: e.target.value })}
+              placeholder="Optional e.g. +44 7..."
+              className="w-full h-10 px-3 rounded-xl border border-slate-200 text-xs"
+            />
+          </div>
+        </div>
+
+        <div>
+          <label className="block text-xs font-bold text-slate-700 mb-1">Full Street Address &amp; Postcode</label>
+          <input
+            type="text"
+            value={settings.address}
+            onChange={(e) => setSettings({ ...settings, address: e.target.value })}
+            className="w-full h-10 px-3 rounded-xl border border-slate-200 text-xs"
+          />
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+          <div>
+            <label className="block text-xs font-bold text-slate-700 mb-1">Sales Email</label>
+            <input
+              type="text"
+              value={settings.emails.sales}
+              onChange={(e) =>
+                setSettings({ ...settings, emails: { ...settings.emails, sales: e.target.value } })
+              }
+              className="w-full h-10 px-3 rounded-xl border border-slate-200 text-xs"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-bold text-slate-700 mb-1">Artwork / Trade Email</label>
+            <input
+              type="text"
+              value={settings.emails.artwork}
+              onChange={(e) =>
+                setSettings({ ...settings, emails: { ...settings.emails, artwork: e.target.value } })
+              }
+              className="w-full h-10 px-3 rounded-xl border border-slate-200 text-xs"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-bold text-slate-700 mb-1">General Info Email</label>
+            <input
+              type="text"
+              value={settings.emails.info}
+              onChange={(e) =>
+                setSettings({ ...settings, emails: { ...settings.emails, info: e.target.value } })
+              }
+              className="w-full h-10 px-3 rounded-xl border border-slate-200 text-xs"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-bold text-slate-700 mb-1">Careers Email (optional)</label>
+            <input
+              type="text"
+              value={settings.emails.careers || ''}
+              onChange={(e) =>
+                setSettings({ ...settings, emails: { ...settings.emails, careers: e.target.value } })
+              }
+              className="w-full h-10 px-3 rounded-xl border border-slate-200 text-xs"
+            />
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2">
+          <div>
+            <label className="block text-xs font-bold text-slate-700 mb-1">Logo URL (SVG/PNG)</label>
+            <div className="flex gap-2">
+              <input
+                type="text"
+                value={settings.logoUrl || ''}
+                onChange={(e) => setSettings({ ...settings, logoUrl: e.target.value })}
+                placeholder="https://..."
+                className="flex-1 h-10 px-3 rounded-xl border border-slate-200 text-xs"
+              />
+              <label className="inline-flex items-center px-3 h-10 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-bold cursor-pointer">
+                <UploadSimple className="h-4 w-4 mr-1" />
+                Upload
+                <input
+                  type="file"
+                  accept="image/*"
+                  className="hidden"
+                  onChange={async (e) => {
+                    const f = e.target.files?.[0];
+                    if (!f) return;
+                    try {
+                      const url = await uploadSingleImage(f);
+                      setSettings((prev) => ({ ...prev, logoUrl: url }));
+                      showToast('success', 'Logo uploaded.');
+                    } catch (err: any) {
+                      showToast('error', err.message);
+                    }
+                  }}
+                />
+              </label>
+            </div>
+          </div>
+          <div>
+            <label className="block text-xs font-bold text-slate-700 mb-1">Announcement Banner (optional)</label>
+            <input
+              type="text"
+              value={settings.announcement || ''}
+              onChange={(e) => setSettings({ ...settings, announcement: e.target.value })}
+              placeholder="Optional site-wide notice..."
+              className="w-full h-10 px-3 rounded-xl border border-slate-200 text-xs"
+            />
+          </div>
+        </div>
+      </div>
+
+      {/* 2. Turnaround & Opening Hours */}
+      <div className="bg-white p-6 rounded-2xl border border-slate-200 space-y-4">
+        <div className="flex items-center gap-2 text-sm font-black text-slate-900 border-b border-slate-100 pb-3">
+          <Clock weight="bold" className="h-4 w-4 text-emerald-600" />
+          <span>Dispatch Cut-off, Express Turnaround &amp; Opening Hours (Europe/London)</span>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div>
+            <label className="block text-xs font-bold text-slate-700 mb-1">Daily Dispatch Cut-off (HH:mm)</label>
+            <input
+              type="text"
+              value={settings.dispatchCutoff}
+              onChange={(e) => setSettings({ ...settings, dispatchCutoff: e.target.value })}
+              placeholder="15:00"
+              className="w-full h-10 px-3 rounded-xl border border-slate-200 text-xs"
+            />
+          </div>
+          <div className="flex items-center gap-3 pt-5">
+            <input
+              id="expressAvail"
+              type="checkbox"
+              checked={settings.expressAvailable}
+              onChange={(e) => setSettings({ ...settings, expressAvailable: e.target.checked })}
+              className="h-4 w-4"
+            />
+            <label htmlFor="expressAvail" className="text-xs font-bold text-slate-800 cursor-pointer">
+              Express Turnaround AVAILABLE
+            </label>
+          </div>
+          <div>
+            <label className="block text-xs font-bold text-slate-700 mb-1">Bank Holidays (YYYY-MM-DD, comma-separated)</label>
+            <input
+              type="text"
+              value={bankHolidaysText}
+              onChange={(e) => setBankHolidaysText(e.target.value)}
+              placeholder="2026-12-25, 2026-12-26, 2027-01-01"
+              className="w-full h-10 px-3 rounded-xl border border-slate-200 text-xs"
+            />
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 pt-2">
+          {(settings.openingHours || []).map((entry, idx) => (
+            <div key={entry.day} className="p-3 rounded-xl border border-slate-200 bg-slate-50 space-y-2">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-bold text-slate-800">{entry.day}</span>
+                <label className="flex items-center gap-1 text-[11px] text-slate-600 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(entry.closed)}
+                    onChange={(e) => updateHour(idx, { closed: e.target.checked })}
+                  />
+                  Closed
+                </label>
+              </div>
+              {!entry.closed && (
+                <div className="flex items-center gap-2">
+                  <input
+                    type="text"
+                    value={entry.open}
+                    onChange={(e) => updateHour(idx, { open: e.target.value })}
+                    className="w-full h-8 px-2 rounded border border-slate-200 bg-white text-xs"
+                    placeholder="08:30"
+                  />
+                  <span className="text-xs text-slate-400">–</span>
+                  <input
+                    type="text"
+                    value={entry.close}
+                    onChange={(e) => updateHour(idx, { close: e.target.value })}
+                    className="w-full h-8 px-2 rounded border border-slate-200 bg-white text-xs"
+                    placeholder="17:30"
+                  />
+                </div>
+              )}
+            </div>
+          ))}
+        </div>
+
+        <div className="flex flex-wrap gap-6 pt-3 border-t border-slate-100">
+          <label className="flex items-center gap-2 text-xs font-bold text-slate-700 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={Boolean(settings.tradeOnly)}
+              onChange={(e) => setSettings({ ...settings, tradeOnly: e.target.checked })}
+            />
+            Trade-only site framing
+          </label>
+          <label className="flex items-center gap-2 text-xs font-bold text-slate-700 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={Boolean(settings.showProfitTables)}
+              onChange={(e) => setSettings({ ...settings, showProfitTables: e.target.checked })}
+            />
+            Show trade Profit Potential tables globally
+          </label>
+          <label className="flex items-center gap-2 text-xs font-bold text-slate-700 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={Boolean(settings.showBlogInFooter)}
+              onChange={(e) => setSettings({ ...settings, showBlogInFooter: e.target.checked })}
+            />
+            Show &quot;From Our Blog&quot; in footer
+          </label>
+          <label className="flex items-center gap-2 text-xs font-bold text-slate-700 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={Boolean(settings.showPaymentLogos)}
+              onChange={(e) => setSettings({ ...settings, showPaymentLogos: e.target.checked })}
+            />
+            Show payment logos in footer (Phase 2)
+          </label>
+        </div>
+      </div>
+
+      {/* 3. Social Links & Trust Logos */}
+      <div className="bg-white p-6 rounded-2xl border border-slate-200 space-y-4">
+        <div className="flex items-center gap-2 text-sm font-black text-slate-900 border-b border-slate-100 pb-3">
+          <ShareNetwork weight="bold" className="h-4 w-4 text-orange-500" />
+          <span>Social Links &amp; Client Trust Logos</span>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-5 gap-3">
+          {(['blog', 'linkedin', 'facebook', 'instagram', 'x'] as const).map((key) => (
+            <div key={key}>
+              <label className="block text-xs font-bold text-slate-700 mb-1 uppercase">{key}</label>
+              <input
+                type="text"
+                value={settings.socialLinks?.[key] || ''}
+                onChange={(e) =>
+                  setSettings({
+                    ...settings,
+                    socialLinks: { ...settings.socialLinks, [key]: e.target.value },
+                  })
+                }
+                placeholder="Leave blank to hide"
+                className="w-full h-9 px-3 rounded-xl border border-slate-200 text-xs"
+              />
+            </div>
+          ))}
+        </div>
+
+        <div className="pt-3 border-t border-slate-100 space-y-3">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-bold text-slate-800">
+              &quot;Trusted to print on behalf of our Trade customers for:&quot; Greyscale Client Logos
+            </span>
+            <Button type="button" variant="outline" size="sm" onClick={addTrustLogo}>
+              <Plus className="h-3.5 w-3.5 mr-1" />
+              Add Client Logo
+            </Button>
+          </div>
+          {(settings.trustLogos || []).map((logo, idx) => (
+            <div key={logo.id || idx} className="flex flex-wrap items-center gap-2 p-2.5 rounded-xl bg-slate-50 border border-slate-200">
+              <input
+                type="text"
+                value={logo.name}
+                onChange={(e) => updateTrustLogo(idx, { name: e.target.value })}
+                placeholder="Client name"
+                className="h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs w-44"
+              />
+              <input
+                type="text"
+                value={logo.imageUrl}
+                onChange={(e) => updateTrustLogo(idx, { imageUrl: e.target.value })}
+                placeholder="Logo image URL"
+                className="flex-1 min-w-[200px] h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs"
+              />
+              <label className="inline-flex items-center px-3 h-9 rounded-lg bg-white border border-slate-200 text-xs font-bold cursor-pointer hover:bg-slate-100">
+                Upload
+                <input
+                  type="file"
+                  accept="image/*"
+                  className="hidden"
+                  onChange={async (e) => {
+                    const f = e.target.files?.[0];
+                    if (!f) return;
+                    try {
+                      const url = await uploadSingleImage(f);
+                      updateTrustLogo(idx, { imageUrl: url });
+                    } catch (err: any) {
+                      showToast('error', err.message);
+                    }
+                  }}
+                />
+              </label>
+              <button
+                type="button"
+                onClick={() => removeTrustLogo(idx)}
+                className="p-2 text-rose-600 hover:bg-rose-50 rounded-lg cursor-pointer"
+                title="Remove logo"
+              >
+                <Trash className="h-4 w-4" />
+              </button>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {/* 4. SEO / GEO / AEO & Footer Links */}
+      <div className="bg-white p-6 rounded-2xl border border-slate-200 space-y-4">
+        <div className="flex items-center gap-2 text-sm font-black text-slate-900 border-b border-slate-100 pb-3">
+          <Globe weight="bold" className="h-4 w-4 text-blue-600" />
+          <span>SEO, Schema.org &amp; Footer Links</span>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div>
+            <label className="block text-xs font-bold text-slate-700 mb-1">Default Meta Title</label>
+            <input
+              type="text"
+              value={settings.seo?.metaTitle || ''}
+              onChange={(e) =>
+                setSettings({ ...settings, seo: { ...settings.seo, metaTitle: e.target.value } })
+              }
+              className="w-full h-10 px-3 rounded-xl border border-slate-200 text-xs"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-bold text-slate-700 mb-1">Service Area / Location</label>
+            <input
+              type="text"
+              value={settings.seo?.serviceArea || ''}
+              onChange={(e) =>
+                setSettings({ ...settings, seo: { ...settings.seo, serviceArea: e.target.value } })
+              }
+              className="w-full h-10 px-3 rounded-xl border border-slate-200 text-xs"
+            />
+          </div>
+        </div>
+        <div>
+          <label className="block text-xs font-bold text-slate-700 mb-1">Default Meta Description</label>
+          <textarea
+            rows={2}
+            value={settings.seo?.metaDescription || ''}
+            onChange={(e) =>
+              setSettings({ ...settings, seo: { ...settings.seo, metaDescription: e.target.value } })
+            }
+            className="w-full p-3 rounded-xl border border-slate-200 text-xs"
+          />
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-2 border-t border-slate-100">
+          {(['aboutService', 'resellerResources', 'legalLinks'] as const).map((colKey) => (
+            <div key={colKey} className="space-y-2">
+              <div className="text-xs font-black text-slate-800 uppercase">{colKey}</div>
+              {(settings.footerLinks?.[colKey] || []).map((link, idx) => (
+                <div key={idx} className="flex gap-1.5">
+                  <input
+                    type="text"
+                    value={link.label}
+                    onChange={(e) => updateFooterLinkList(colKey, idx, { label: e.target.value })}
+                    placeholder="Label"
+                    className="w-1/2 h-8 px-2 rounded border border-slate-200 text-[11px]"
+                  />
+                  <input
+                    type="text"
+                    value={link.href}
+                    onChange={(e) => updateFooterLinkList(colKey, idx, { href: e.target.value })}
+                    placeholder="/path"
+                    className="w-1/2 h-8 px-2 rounded border border-slate-200 text-[11px]"
+                  />
+                </div>
+              ))}
+            </div>
+          ))}
+        </div>
+      </div>
+    </form>
+  );
+}
