@@ -2,6 +2,7 @@ import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { calculatePerSqmPrice, convertToMm } from '@/lib/pricingEngine';
 import { getNextDispatchInfo, isStoreOpenLondon } from '@/lib/turnaround';
+import { normalizeSiteUrl } from '@/lib/siteSettings';
 import { OpeningHourEntry } from '@/lib/types';
 
 describe('Per-SQM Calculator & Unit Conversions', () => {
@@ -117,5 +118,12 @@ describe('Turnaround & Opening Hours (Europe/London, DST & Bank Holidays)', () =
     );
     assert.equal(bankHoliday.isOpen, false);
     assert.equal(bankHoliday.statusText, 'CLOSED');
+  });
+
+  test('9. normalizeSiteUrl prepends https:// when missing and rejects invalid URLs without throwing', () => {
+    assert.equal(normalizeSiteUrl('www.signtoday.co.uk'), 'https://www.signtoday.co.uk');
+    assert.equal(normalizeSiteUrl('https://www.signtoday.co.uk/'), 'https://www.signtoday.co.uk');
+    assert.equal(normalizeSiteUrl(''), '');
+    assert.equal(normalizeSiteUrl('not a valid url !!!'), '');
   });
 });

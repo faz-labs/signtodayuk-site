@@ -281,3 +281,20 @@ export function sanitizeWhatsappUrl(whatsapp?: string): string {
   const normalized = digits.startsWith('0') ? `44${digits.slice(1)}` : digits;
   return `https://wa.me/${normalized}`;
 }
+
+/**
+ * Safely normalizes NEXT_PUBLIC_SITE_URL (auto-prepending https:// if omitted
+ * and returning '' instead of throwing on invalid URLs).
+ */
+export function normalizeSiteUrl(raw?: string): string {
+  const trimmed = (raw || '').trim().replace(/\/+$/, '');
+  if (!trimmed) return '';
+  const candidate = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
+  try {
+    const parsed = new URL(candidate);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return '';
+    return parsed.origin;
+  } catch {
+    return '';
+  }
+}

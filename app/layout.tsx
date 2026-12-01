@@ -5,7 +5,7 @@ import './globals.css';
 import { ScrollToTop } from '@/components/providers/ScrollToTop';
 import { TrackClicks } from '@/components/providers/TrackClicks';
 import { getSiteSettingsServer } from '@/lib/db.server';
-import { isPlaceholderValue } from '@/lib/siteSettings';
+import { isPlaceholderValue, normalizeSiteUrl } from '@/lib/siteSettings';
 import {
   getGlobalOrganizationSchema,
   getGlobalWebSiteSchema,
@@ -27,7 +27,7 @@ export const viewport: Viewport = {
 
 export async function generateMetadata(): Promise<Metadata> {
   const settings = await getSiteSettingsServer().catch(() => null);
-  const siteUrl = (process.env.NEXT_PUBLIC_SITE_URL || '').trim();
+  const siteUrl = normalizeSiteUrl(process.env.NEXT_PUBLIC_SITE_URL);
   const title = settings?.seo?.metaTitle || 'Sign Today | Trade Large-Format Signage & Banners';
   const description =
     settings?.seo?.metaDescription ||

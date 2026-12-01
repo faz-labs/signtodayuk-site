@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { getSiteSettingsServer } from '@/lib/db.server';
-import { isPlaceholderValue } from '@/lib/siteSettings';
+import { isPlaceholderValue, normalizeSiteUrl } from '@/lib/siteSettings';
 
 export const revalidate = 300;
 
@@ -12,7 +12,7 @@ export async function GET() {
       ? settings.seo.llmsSummary
       : `${businessName} — Trade Large-Format Signage, Banners & Displays`;
 
-  const siteUrl = (process.env.NEXT_PUBLIC_SITE_URL || '').trim();
+  const siteUrl = normalizeSiteUrl(process.env.NEXT_PUBLIC_SITE_URL);
   const lines = [
     `# ${businessName}`,
     '',

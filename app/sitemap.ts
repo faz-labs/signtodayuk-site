@@ -1,5 +1,6 @@
 import type { MetadataRoute } from 'next';
 import { getCategories, getProducts } from '@/lib/db';
+import { normalizeSiteUrl } from '@/lib/siteSettings';
 
 export const revalidate = 3600;
 
@@ -10,7 +11,7 @@ function parseSafeDate(val: any): Date {
 }
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  const baseUrl = (process.env.NEXT_PUBLIC_SITE_URL || '').replace(/\/+$/, '');
+  const baseUrl = normalizeSiteUrl(process.env.NEXT_PUBLIC_SITE_URL);
   if (!baseUrl) {
     return [];
   }

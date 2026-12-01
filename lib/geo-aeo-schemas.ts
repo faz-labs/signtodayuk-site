@@ -3,10 +3,10 @@
  * All business, address, and FAQ fields are driven by SiteSettings and left omitted when blank/placeholder.
  */
 import { SiteSettings } from './types';
-import { DEFAULT_SITE_SETTINGS, isPlaceholderValue } from './siteSettings';
+import { DEFAULT_SITE_SETTINGS, isPlaceholderValue, normalizeSiteUrl } from './siteSettings';
 
 function resolveBaseUrl(): string {
-  return (process.env.NEXT_PUBLIC_SITE_URL || '').replace(/\/+$/, '');
+  return normalizeSiteUrl(process.env.NEXT_PUBLIC_SITE_URL);
 }
 
 export function getSocialSameAsUrls(settings: SiteSettings = DEFAULT_SITE_SETTINGS): string[] {
