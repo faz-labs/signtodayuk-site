@@ -761,7 +761,7 @@ export function SectionManager({
                 required
                 value={formTitle}
                 onChange={(e) => setFormTitle(e.target.value)}
-                placeholder="e.g. Same Day Best Sellers or London Studio Printing"
+                placeholder="e.g. Featured Banners & Signage"
                 className="w-full h-11 px-3.5 rounded-xl border border-slate-200 bg-white text-sm text-slate-900 focus:outline-hidden focus:border-[#012169]"
               />
             </div>
@@ -774,7 +774,7 @@ export function SectionManager({
                 type="text"
                 value={formSubtitle}
                 onChange={(e) => setFormSubtitle(e.target.value)}
-                placeholder="e.g. Fast 2-4h studio collection or courier dispatch"
+                placeholder="Optional short description"
                 className="w-full h-11 px-3.5 rounded-xl border border-slate-200 bg-white text-sm text-slate-900 focus:outline-hidden focus:border-[#012169]"
               />
             </div>

@@ -1,4 +1,4 @@
-'use client';
+﻿'use client';
 
 import React, { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
@@ -199,11 +199,11 @@ export function ProductDetailClient({
                   className="h-12 w-auto object-contain mb-1"
                 />
               ) : null}
-              <h1 className="text-2xl font-extrabold text-white leading-tight">
+              <h1 className="text-2xl sm:text-3xl font-black text-white leading-tight">
                 {product.title}
               </h1>
               {(product.strapline || product.description) && (
-                <p className="text-[13px] text-[var(--text-muted)]">
+                <p className="text-sm text-[var(--text-muted)]">
                   {product.strapline || product.description}
                 </p>
               )}
@@ -217,7 +217,7 @@ export function ProductDetailClient({
                     Trade Material Rate
                   </span>
                   <div className="flex items-baseline gap-2 mt-0.5">
-                    <span className="text-2xl font-extrabold text-[var(--accent)]">
+                    <span className="text-2xl sm:text-3xl font-black text-[var(--accent)]">
                       £{(product.pricePerSqm || product.price || 0).toFixed(2)}
                     </span>
                     <span className="text-xs text-white font-semibold">
@@ -285,7 +285,7 @@ export function ProductDetailClient({
                                 className="mt-1 accent-[#ff8a14]"
                               />
                               <div>
-                                <div className="text-[13px] font-bold text-white">{v.name}</div>
+                                <div className="text-sm font-bold text-white">{v.name}</div>
                                 {v.description && (
                                   <div className="text-[11px] text-[var(--text-subtle)]">
                                     {v.description}
@@ -294,7 +294,7 @@ export function ProductDetailClient({
                               </div>
                             </div>
                             <div className="text-right shrink-0">
-                              <span className="text-sm font-extrabold text-[var(--accent)]">
+                              <span className="text-sm font-black text-[var(--accent)]">
                                 £{v.priceGbp.toFixed(2)}
                               </span>
                             </div>
@@ -371,7 +371,7 @@ export function ProductDetailClient({
                     )}
 
                     <div className="text-right ml-auto">
-                      <span className="text-xl font-extrabold text-[var(--accent)]">
+                      <span className="text-xl font-black text-[var(--accent)]">
                         {totalQuotePrice > 0 ? `£${totalQuotePrice.toFixed(2)}` : 'POA'}
                       </span>
                       <div className="text-[11px] text-[var(--text-subtle)]">
@@ -406,12 +406,12 @@ export function ProductDetailClient({
       {/* Product / Material Overview */}
       {(product.overviewRichText || (product.features && product.features.length > 0) || product.description) && (
         <section className="bg-[var(--bg-card-2)] border border-white/10 p-4 sm:p-5 space-y-3">
-          <h2 className="text-[19.5px] font-bold text-white border-b border-white/15 pb-2">
+          <h2 className="text-xl font-bold text-white border-b border-white/15 pb-2">
             {isMaterial ? 'Material Overview' : 'Product Overview'}
           </h2>
 
           {product.features && product.features.length > 0 && (
-            <ul className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-[13px] text-[var(--text-muted)]">
+            <ul className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-sm text-[var(--text-muted)]">
               {product.features.map((feat, idx) => (
                 <li key={idx} className="flex items-start gap-2">
                   <Check className="h-4 w-4 text-[var(--success)] shrink-0 mt-0.5" />
@@ -423,12 +423,12 @@ export function ProductDetailClient({
 
           {product.overviewRichText ? (
             <div
-              className="vb-rich-text text-[13px]"
+              className="vb-rich-text text-sm"
               dangerouslySetInnerHTML={{ __html: product.overviewRichText }}
             />
           ) : (
             product.description && (
-              <p className="text-[13px] text-[var(--text-muted)] leading-relaxed">
+              <p className="text-sm text-[var(--text-muted)] leading-relaxed">
                 {product.description}
               </p>
             )
@@ -439,11 +439,11 @@ export function ProductDetailClient({
       {/* Material Uses & Finishes Available (Section 5.5) */}
       {isMaterial && product.usesRichText && (
         <section className="bg-[var(--bg-card-2)] border border-white/10 p-4 sm:p-5 space-y-3">
-          <h2 className="text-[19.5px] font-bold text-white border-b border-white/15 pb-2">
+          <h2 className="text-xl font-bold text-white border-b border-white/15 pb-2">
             Uses for {product.title}
           </h2>
           <div
-            className="vb-rich-text text-[13px]"
+            className="vb-rich-text text-sm"
             dangerouslySetInnerHTML={{ __html: product.usesRichText }}
           />
         </section>
@@ -451,7 +451,7 @@ export function ProductDetailClient({
 
       {isMaterial && finishes.length > 0 && (
         <section className="bg-[var(--bg-card-2)] border border-white/10 p-4 sm:p-5 space-y-3">
-          <h2 className="text-[19.5px] font-bold text-white border-b border-white/15 pb-2">
+          <h2 className="text-xl font-bold text-white border-b border-white/15 pb-2">
             Finishes Available
           </h2>
           <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
@@ -471,7 +471,7 @@ export function ProductDetailClient({
                       className="w-full h-28 object-cover rounded-xs"
                     />
                   )}
-                  <div className="font-bold text-white text-[13px]">{fin.name}</div>
+                  <div className="font-bold text-white text-sm">{fin.name}</div>
                   {fin.description && (
                     <p className="text-xs text-[var(--text-muted)]">{fin.description}</p>
                   )}
@@ -493,7 +493,7 @@ export function ProductDetailClient({
       {templates.length > 0 && (
         <section className="bg-[var(--bg-card-2)] border border-white/10 p-4 sm:p-5 space-y-3">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-white/15 pb-2">
-            <h2 className="text-[19.5px] font-bold text-white">Artwork Templates</h2>
+            <h2 className="text-xl font-bold text-white">Artwork Templates</h2>
             {hasVariants && (
               <label className="flex items-center gap-2 text-xs text-[var(--text-muted)] cursor-pointer">
                 <input
@@ -574,7 +574,7 @@ export function ProductDetailClient({
       {/* Profit Potential Tables (Section 5.4) */}
       {profitEnabled && product.profitTable?.rows && (
         <section className="bg-[var(--bg-card-2)] border border-white/10 p-4 sm:p-5 space-y-4">
-          <h2 className="text-[19.5px] font-bold text-white border-b border-white/15 pb-2">
+          <h2 className="text-xl font-bold text-white border-b border-white/15 pb-2">
             Trade Profit Potential
           </h2>
           <div className="space-y-4">
@@ -608,7 +608,7 @@ export function ProductDetailClient({
                         <td className="py-2 px-3 font-bold">£{row.average.toFixed(2)}</td>
                         <td className="py-2 px-3 font-bold">£{row.localRetail.toFixed(2)}</td>
                       </tr>
-                      <tr className="bg-[var(--bg-panel)] text-[var(--success)] font-extrabold">
+                      <tr className="bg-[var(--bg-panel)] text-[var(--success)] font-black">
                         <td className="py-2 px-3 text-left text-white">Your Profit</td>
                         <td className="py-2 px-3">£{profitInternet.toFixed(2)}</td>
                         <td className="py-2 px-3">£{profitAverage.toFixed(2)}</td>
@@ -626,7 +626,7 @@ export function ProductDetailClient({
       {/* Related Products Grid */}
       {relatedProducts.length > 0 && (
         <section className="space-y-2">
-          <h2 className="text-[19.5px] font-bold text-white border-b border-white/15 pb-1.5">
+          <h2 className="text-xl font-bold text-white border-b border-white/15 pb-1.5">
             Related Products
           </h2>
           <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-0">

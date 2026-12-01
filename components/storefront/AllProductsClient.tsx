@@ -1,4 +1,4 @@
-'use client';
+﻿'use client';
 
 import React, { useMemo, useState } from 'react';
 import { CategoryConfig, Product } from '@/lib/types';
@@ -44,7 +44,7 @@ export function AllProductsClient({
   return (
     <div className="space-y-4">
       <div className="bg-[var(--bg-card-2)] border border-white/10 p-5 space-y-3">
-        <h1 className="text-2xl font-extrabold text-white">All Trade Products &amp; Materials</h1>
+        <h1 className="text-2xl sm:text-3xl font-black text-white">All Trade Products &amp; Materials</h1>
         <div className="flex flex-col sm:flex-row gap-3">
           <div className="relative flex-1">
             <Search className="absolute left-3 top-2.5 h-4 w-4 text-[var(--text-dim)]" />

@@ -1,4 +1,4 @@
-'use client';
+﻿'use client';
 
 import React, { useMemo, useState } from 'react';
 import Link from 'next/link';
@@ -27,8 +27,8 @@ export function ArtworkGuidesClient({ initialGuides }: ArtworkGuidesClientProps)
   return (
     <div className="space-y-4">
       <div className="bg-[var(--bg-card-2)] border border-white/10 p-5 space-y-3">
-        <h1 className="text-2xl font-extrabold text-white">Artwork Setup &amp; Prepress Guides</h1>
-        <p className="text-[13px] text-[var(--text-muted)]">
+        <h1 className="text-2xl sm:text-3xl font-black text-white">Artwork Setup &amp; Prepress Guides</h1>
+        <p className="text-sm text-[var(--text-muted)]">
           Technical setup rules for bleed, resolution, CMYK profiles, and wide-format roller banners.
         </p>
 
@@ -78,7 +78,7 @@ export function ArtworkGuidesClient({ initialGuides }: ArtworkGuidesClientProps)
                       {guide.category}
                     </span>
                   )}
-                  <h2 className="text-[16px] font-bold text-white group-hover:text-[var(--accent)] mt-0.5">
+                  <h2 className="text-base font-bold text-white group-hover:text-[var(--accent)] mt-0.5">
                     {guide.title}
                   </h2>
                   <p className="text-xs text-[var(--text-muted)] mt-1 line-clamp-3">

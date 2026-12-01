@@ -271,8 +271,6 @@ export default function CMSDashboardPage() {
   }
 
   // Quick stats
-  const printingCount = (products || []).filter((p) => p && p.category === 'Printing').length;
-  const clothingCount = (products || []).filter((p) => p && p.category === 'Clothing').length;
   const sameDayCount = (products || []).filter((p) => p && p.isSameDayAvailable).length;
   const pendingInquiriesCount = (inquiries || []).filter(
     (i) => i && (i.status || 'pending') === 'pending'

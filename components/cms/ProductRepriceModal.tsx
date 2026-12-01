@@ -84,7 +84,7 @@ export function ProductRepriceModal({
         <div className="p-3 bg-amber-50 border border-amber-200 rounded-xl text-xs text-amber-900 flex items-start gap-2">
           <Sparkle weight="fill" className="h-4 w-4 text-amber-600 shrink-0 mt-0.5" />
           <span>
-            Multiply all tables (Base Tiers, Variant Tables, and Price Matrix) by a fixed factor (e.g. <strong>x1.3</strong> for Solopress + 30% margin), rounding up to 2 decimal places.
+            Multiply all tables (Base Tiers, Variant Tables, and Price Matrix) by a fixed factor (e.g. <strong>x1.3</strong> for +30% margin), rounding up to 2 decimal places.
           </span>
         </div>
 

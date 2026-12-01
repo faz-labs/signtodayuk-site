@@ -1,4 +1,4 @@
-'use client';
+﻿'use client';
 
 import React, { useState } from 'react';
 import { useStorefront } from './StorefrontContext';
@@ -72,7 +72,7 @@ export function ContactForm({ defaultSubject = 'General Enquiry' }: { defaultSub
     return (
       <div className="bg-[var(--bg-card-2)] border border-white/10 p-6 text-center space-y-4">
         <CheckCircle2 className="h-12 w-12 text-[var(--success)] mx-auto" />
-        <h2 className="text-[19.5px] font-bold text-white">Message Sent Successfully</h2>
+        <h2 className="text-xl font-bold text-white">Message Sent Successfully</h2>
         <p className="text-xs text-[var(--text-muted)] max-w-md mx-auto">
           Thank you, <strong>{name}</strong>. Your enquiry has been received by our team and we will respond shortly.
         </p>
@@ -111,7 +111,7 @@ export function ContactForm({ defaultSubject = 'General Enquiry' }: { defaultSub
       onSubmit={handleSubmit}
       className="bg-[var(--bg-card-2)] border border-white/10 p-5 space-y-4"
     >
-      <h2 className="text-[19.5px] font-bold text-white border-b border-white/15 pb-2">
+      <h2 className="text-xl font-bold text-white border-b border-white/15 pb-2">
         Send Us a Message
       </h2>
 

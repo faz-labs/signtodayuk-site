@@ -140,16 +140,9 @@ export function ProductForm({
   const [description, setDescription] = useState('');
   const [images, setImages] = useState<string[]>([]);
   const [imageUrl, setImageUrl] = useState('');
-  const [quantityTiers, setQuantityTiers] = useState<QuantityTier[]>([
-    { quantity: 25, price: 25.0 },
-    { quantity: 50, percentIncrease: 40 },
-    { quantity: 100, percentIncrease: 80 },
-    { quantity: 250, percentIncrease: 150 },
-    { quantity: 500, percentIncrease: 250 },
-    { quantity: 1000, percentIncrease: 400 },
-  ]);
-  const [sameDayIncreasePercent, setSameDayIncreasePercent] = useState<string>('35.4');
-  const [nextDayIncreasePercent, setNextDayIncreasePercent] = useState<string>('10');
+  const [quantityTiers, setQuantityTiers] = useState<QuantityTier[]>([]);
+  const [sameDayIncreasePercent, setSameDayIncreasePercent] = useState<string>('0');
+  const [nextDayIncreasePercent, setNextDayIncreasePercent] = useState<string>('0');
   const [discountedPrice, setDiscountedPrice] = useState<string>('');
   const [category, setCategory] = useState<string>(categories[0]?.name || '');
   const [isSameDayAvailable, setIsSameDayAvailable] = useState(true);
@@ -395,26 +388,16 @@ export function ProductForm({
       setShowInMoreProducts(false);
       setMaxSameDayQuantity('');
       setMaxNextDayQuantity('');
-      setSameDayIncreasePercent('35.4');
-      setNextDayIncreasePercent('10');
-      setQuantityTiers([
-        { quantity: 25, price: 25.0 },
-        { quantity: 50, percentIncrease: 40 },
-        { quantity: 100, percentIncrease: 80 },
-        { quantity: 250, percentIncrease: 150 },
-        { quantity: 500, percentIncrease: 250 },
-        { quantity: 1000, percentIncrease: 400 },
-      ]);
+      setSameDayIncreasePercent('0');
+      setNextDayIncreasePercent('0');
+      setQuantityTiers([]);
       setVariantQuantityTiers({});
       setActiveVariantTab('default');
       setSelectedVariantToAdd('');
       setPriceMatrix(undefined);
       setPricingModelTab('tiers');
       setVentureState(DEFAULT_VENTURE_PRODUCT_STATE);
-      setFeatures([
-        'Premium High Definition Print Quality',
-        'Overnight UK Dispatch Available',
-      ]);
+      setFeatures([]);
       setCustomFields([]);
     }
     setActiveNewOptionText({});
@@ -646,9 +629,13 @@ export function ProductForm({
 
   const handleAddTier = () => {
     const lastTier = currentTiers[currentTiers.length - 1];
-    const nextQty = lastTier ? Math.round(lastTier.quantity * 2) : 25;
+    if (!lastTier) {
+      updateCurrentTiers([{ quantity: 1, price: 0 }]);
+      return;
+    }
+    const nextQty = Math.round(lastTier.quantity * 2);
     const nextPct =
-      lastTier && lastTier.percentIncrease !== undefined
+      lastTier.percentIncrease !== undefined
         ? Math.round(lastTier.percentIncrease * 1.5 + 20)
         : 40;
     updateCurrentTiers((prev) => [
@@ -919,7 +906,7 @@ export function ProductForm({
   const handleImportRoute1 = async (targetOverride?: string) => {
     const urlToFetch = route1Url.trim();
     if (!urlToFetch) {
-      setError('Please enter a product URL (Route1 or Solopress) to import.');
+      setError('Please enter a product URL to import.');
       return;
     }
     setIsImportingRoute1(true);
@@ -1225,13 +1212,13 @@ export function ProductForm({
               </span>
               <div>
                 <span className="text-xs font-black text-slate-900 tracking-tight flex items-center gap-1.5 flex-wrap">
-                  <span>Universal One-Click Auto-Fill (Route1 / Solopress)</span>
+                  <span>External Product URL Auto-Fill</span>
                   <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-blue-100 text-[#012169] uppercase">
-                    Universal Importer
+                    Importer
                   </span>
                 </span>
                 <p className="text-[11px] text-slate-500 font-medium">
-                  Paste any product URL from Route1Print or Solopress to instantly sync prices & details
+                  Optional: paste a product URL to import pricing tables and details
                 </p>
               </div>
             </div>
@@ -1304,7 +1291,7 @@ export function ProductForm({
                 type="url"
                 value={route1Url}
                 onChange={(e) => setRoute1Url(e.target.value)}
-                placeholder="Paste URL (e.g. https://www.route1print.co.uk/... or https://www.solopress.com/...)"
+                placeholder="https://..."
                 className="w-full h-9 pl-9 pr-3 rounded-xl border border-slate-300 bg-white text-xs text-slate-900 focus:outline-hidden focus:border-[#012169] focus:ring-1 focus:ring-[#012169]"
               />
             </div>
@@ -1358,7 +1345,7 @@ export function ProductForm({
                   data-testid="product-title-input"
                   value={title}
                   onChange={(e) => handleTitleChange(e.target.value)}
-                  placeholder="e.g. Luxury Business Cards"
+                  placeholder="e.g. Standard PVC Banner or Raptor Roller Banner"
                   className="w-full h-10 px-3.5 rounded-xl border border-slate-200 bg-white text-sm text-slate-900 focus:outline-hidden focus:border-[#012169] focus:ring-2 focus:ring-[#012169]/15"
                 />
               </div>
@@ -1813,7 +1800,7 @@ export function ProductForm({
                           type="url"
                           value={variantImportUrl}
                           onChange={(e) => setVariantImportUrl(e.target.value)}
-                          placeholder={`Paste Route1 / Solopress link for ${activeVariantTab}...`}
+                          placeholder={`Paste supplier product link for ${activeVariantTab}...`}
                           className="w-full h-8 pl-8 pr-2 rounded-lg border border-slate-200 text-xs text-slate-900 bg-slate-50 focus:bg-white focus:outline-hidden focus:border-[#012169]"
                         />
                       </div>
@@ -2209,7 +2196,7 @@ export function ProductForm({
               {/* Quick 1-Click Presets */}
               <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
                 <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mr-1">
-                  Solopress Presets:
+                  Quick Option Presets:
                 </span>
                 <button
                   type="button"

@@ -1,25 +1,29 @@
 import React from 'react';
 import type { Metadata } from 'next';
+import { getSiteSettingsServer } from '@/lib/db.server';
+
+export const revalidate = 300;
 
 export const metadata: Metadata = {
   title: 'Cookie Policy',
-  description: 'Cookie Policy for Sign Today.',
 };
 
-export default function CookiesPage() {
+export default async function CookiesPage() {
+  const settings = await getSiteSettingsServer().catch(() => undefined);
+  const html = settings?.pageContents?.cookies?.trim();
+
   return (
     <div className="bg-[var(--bg-card-2)] border border-white/10 p-5 sm:p-6 space-y-4">
-      <h1 className="text-2xl font-extrabold text-white border-b border-white/15 pb-2">
+      <h1 className="text-2xl sm:text-3xl font-black text-white border-b border-white/15 pb-2">
         Cookie Policy
       </h1>
-      <div className="space-y-3 text-[13px] text-[var(--text-muted)] leading-relaxed">
-        <p>
-          This website uses essential technical storage to support core functionality and navigation.
+      {html ? (
+        <div className="vb-rich-text text-sm leading-relaxed" dangerouslySetInnerHTML={{ __html: html }} />
+      ) : (
+        <p className="text-xs text-[var(--text-subtle)]">
+          Cookie Policy content has not been added yet. Edit it in CMS → Site Settings.
         </p>
-        <p>
-          Analytics or advertising cookies are only loaded if explicitly configured and enabled by the site administrator.
-        </p>
-      </div>
+      )}
     </div>
   );
 }

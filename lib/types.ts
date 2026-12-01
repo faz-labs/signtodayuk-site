@@ -211,6 +211,7 @@ export interface SiteSettings {
     instagram?: string;
     x?: string;
   };
+  headerRightLinks?: FooterLinkItem[];
   footerLinks: {
     aboutService: FooterLinkItem[];
     resellerResources: FooterLinkItem[];
@@ -226,6 +227,16 @@ export interface SiteSettings {
     imageUrl?: string;
     buttonText?: string;
     buttonUrl?: string;
+  };
+  faqs?: Array<{ question: string; answer: string }>;
+  pageContents?: {
+    about?: string;
+    delivery?: string;
+    resellerResources?: string;
+    privacy?: string;
+    terms?: string;
+    cookies?: string;
+    environmental?: string;
   };
   seo?: {
     metaTitle?: string;
@@ -264,7 +275,10 @@ export interface HeroSlide {
   id: string;
   imageUrl: string;         // Desktop / primary banner (e.g. 1920x600)
   mobileImageUrl?: string;   // Mobile-optimized banner (e.g. 800x800 or 750x900)
+  tag?: string;              // Optional tag badge e.g. "UPDATED PRODUCT"
   title?: string;
+  bullets?: string[];        // Optional 1-3 bullet points
+  priceRangeText?: string;   // Optional right-panel text e.g. "Ranging from £X to £Y + Delivery and VAT"
   linkUrl?: string;
   order?: number;
 }

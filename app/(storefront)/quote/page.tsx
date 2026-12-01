@@ -1,4 +1,4 @@
-'use client';
+﻿'use client';
 
 import React, { Suspense, useEffect, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
@@ -159,7 +159,7 @@ function QuotePageInner() {
     return (
       <div className="bg-[var(--bg-card-2)] border border-white/10 p-8 text-center space-y-4">
         <CheckCircle2 className="h-12 w-12 text-[var(--success)] mx-auto" />
-        <h1 className="text-2xl font-extrabold text-white">Submission Received</h1>
+        <h1 className="text-2xl sm:text-3xl font-black text-white">Submission Received</h1>
         <p className="text-xs text-[var(--text-muted)] max-w-md mx-auto">{submittedMsg}</p>
         <button
           type="button"
@@ -175,10 +175,10 @@ function QuotePageInner() {
   return (
     <div className="space-y-4">
       <div className="bg-[var(--bg-card-2)] border border-white/10 p-5 space-y-3">
-        <h1 className="text-2xl font-extrabold text-white">
+        <h1 className="text-2xl sm:text-3xl font-black text-white">
           {activeTab === 'upload' ? 'Upload Your Artwork & Order' : 'Request a Trade Quote'}
         </h1>
-        <p className="text-[13px] text-[var(--text-muted)]">
+        <p className="text-sm text-[var(--text-muted)]">
           Submit your specifications for a fast trade quote, or send us your print-ready artwork via direct upload (up to 4 MB) or WeTransfer link.
         </p>
 

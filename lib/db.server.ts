@@ -457,7 +457,11 @@ export async function getSiteSettingsServer(): Promise<SiteSettings> {
       tradePromo: {
         ...DEFAULT_SITE_SETTINGS.tradePromo,
         ...(data.tradePromo || {}),
-        enabled: data.tradePromo?.enabled ?? DEFAULT_SITE_SETTINGS.tradePromo?.enabled ?? true,
+        enabled: data.tradePromo?.enabled ?? DEFAULT_SITE_SETTINGS.tradePromo?.enabled ?? false,
+      },
+      pageContents: {
+        ...DEFAULT_SITE_SETTINGS.pageContents,
+        ...(data.pageContents || {}),
       },
     };
   } catch (err) {
@@ -476,6 +480,15 @@ export async function updateSiteSettingsServer(updates: Partial<SiteSettings>): 
     socialLinks: { ...current.socialLinks, ...(updates.socialLinks || {}) },
     footerLinks: { ...current.footerLinks, ...(updates.footerLinks || {}) },
     seo: { ...current.seo, ...(updates.seo || {}) },
+    tradePromo: {
+      ...current.tradePromo,
+      ...(updates.tradePromo || {}),
+      enabled: updates.tradePromo?.enabled ?? current.tradePromo?.enabled ?? false,
+    },
+    pageContents: {
+      ...current.pageContents,
+      ...(updates.pageContents || {}),
+    },
     updatedAt: Date.now(),
   };
   await db.collection('site_settings').doc('main').set(cleanFirestoreData(merged), { merge: true });

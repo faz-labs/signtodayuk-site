@@ -1,4 +1,4 @@
-'use client';
+﻿'use client';
 
 import React, { useState } from 'react';
 import { ChevronDown } from 'lucide-react';
@@ -28,7 +28,7 @@ export function FaqAccordionClient({ faqs }: { faqs: FaqItem[] }) {
             <button
               type="button"
               onClick={() => setOpenIdx(isOpen ? null : idx)}
-              className="w-full px-4 py-3 text-left flex items-center justify-between gap-3 font-bold text-[13px] text-white cursor-pointer"
+              className="w-full px-4 py-3 text-left flex items-center justify-between gap-3 font-bold text-sm text-white cursor-pointer"
             >
               <span>{faq.question}</span>
               <ChevronDown

@@ -1,4 +1,4 @@
-import React from 'react';
+﻿import React from 'react';
 import Link from 'next/link';
 import { Product } from '@/lib/types';
 
@@ -48,7 +48,7 @@ export function ProductTile({ product }: ProductTileProps) {
 
         {/* Green NEW corner ribbon */}
         {product.isNew && (
-          <div className="absolute top-3 -left-7 w-24 text-center -rotate-45 bg-[var(--success)] text-[#1a2200] text-[10px] font-extrabold uppercase py-0.5 shadow-sm">
+          <div className="absolute top-3 -left-7 w-24 text-center -rotate-45 bg-[var(--success)] text-[#1a2200] text-[10px] font-black uppercase py-0.5 shadow-sm">
             NEW
           </div>
         )}
@@ -57,11 +57,11 @@ export function ProductTile({ product }: ProductTileProps) {
       {/* Tile text body */}
       <div className="p-3 flex-1 flex flex-col justify-between bg-[var(--bg-panel)]">
         <div>
-          <h3 className="text-[14px] font-bold text-white group-hover:text-[var(--accent)] transition-colors leading-snug">
+          <h3 className="text-sm font-bold text-white group-hover:text-[var(--accent)] transition-colors leading-snug">
             {product.title}
           </h3>
           {(product.strapline || product.description) && (
-            <p className="mt-1 text-[12px] text-[var(--text-muted)] line-clamp-2 leading-snug">
+            <p className="mt-1 text-xs text-[var(--text-muted)] line-clamp-2 leading-snug">
               {product.strapline || product.description}
             </p>
           )}
@@ -74,7 +74,7 @@ export function ProductTile({ product }: ProductTileProps) {
                 From
               </span>
               <div className="flex items-baseline gap-1.5 flex-wrap">
-                <span className="text-lg font-extrabold text-white leading-none">
+                <span className="text-lg font-black text-white leading-none">
                   £{displayPrice.toFixed(2)}
                 </span>
                 <span className="text-[11px] text-[var(--text-subtle)]">

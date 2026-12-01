@@ -1,4 +1,4 @@
-import React from 'react';
+﻿import React from 'react';
 import type { Metadata } from 'next';
 import { getReviews } from '@/lib/db';
 import { Star } from 'lucide-react';
@@ -16,8 +16,8 @@ export default async function ReviewsPage() {
   return (
     <div className="space-y-4">
       <div className="bg-[var(--bg-card-2)] border border-white/10 p-5 space-y-1.5">
-        <h1 className="text-2xl font-extrabold text-white">Customer Reviews</h1>
-        <p className="text-[13px] text-[var(--text-muted)]">
+        <h1 className="text-2xl sm:text-3xl font-black text-white">Customer Reviews</h1>
+        <p className="text-sm text-[var(--text-muted)]">
           Feedback from trade customers, sign makers, and print resellers.
         </p>
       </div>
@@ -45,7 +45,7 @@ export default async function ReviewsPage() {
                   </span>
                 )}
               </div>
-              <p className="text-[13px] text-[var(--text-muted)] italic leading-relaxed">
+              <p className="text-sm text-[var(--text-muted)] italic leading-relaxed">
                 &ldquo;{rev.review}&rdquo;
               </p>
               <div className="text-xs font-bold text-white">

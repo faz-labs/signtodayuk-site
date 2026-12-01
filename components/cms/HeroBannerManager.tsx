@@ -51,8 +51,11 @@ export function HeroBannerManager() {
   const handleAddSlide = () => {
     const newSlide: HeroSlide = {
       id: `hero-slide-${Date.now()}`,
-      imageUrl: 'https://images.unsplash.com/photo-1561070791-2526d30994b5?q=80&w=1800&auto=format&fit=crop',
-      title: 'New Promotional Banner',
+      imageUrl: '',
+      tag: '',
+      title: '',
+      bullets: [],
+      priceRangeText: '',
       linkUrl: '',
       order: 1,
     };
@@ -498,17 +501,43 @@ export function HeroBannerManager() {
                   </div>
                 </div>
 
-                {/* Optional Title (for Admin reference / alt tag) */}
+                {/* Title, Tag, Price Range & Click Link */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
                     <label className="block text-xs font-bold text-slate-700 mb-1">
-                      Banner Label / Reference
+                      Tag Badge (Optional, e.g. UPDATED PRODUCT)
+                    </label>
+                    <input
+                      type="text"
+                      value={slide.tag || ''}
+                      onChange={(e) => handleUpdateSlide(index, { tag: e.target.value })}
+                      placeholder="Optional badge text"
+                      className="w-full h-9 px-3 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-hidden focus:border-[#012169]"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 mb-1">
+                      Headline / Banner Title
                     </label>
                     <input
                       type="text"
                       value={slide.title || ''}
                       onChange={(e) => handleUpdateSlide(index, { title: e.target.value })}
-                      placeholder="e.g. Summer Promo, DTF Apparel"
+                      placeholder="Hero banner title"
+                      className="w-full h-9 px-3 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-hidden focus:border-[#012169]"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 mb-1">
+                      Right Panel Price Text (Optional)
+                    </label>
+                    <input
+                      type="text"
+                      value={slide.priceRangeText || ''}
+                      onChange={(e) => handleUpdateSlide(index, { priceRangeText: e.target.value })}
+                      placeholder="e.g. Ranging from £X to £Y + Delivery and VAT"
                       className="w-full h-9 px-3 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-hidden focus:border-[#012169]"
                     />
                   </div>
@@ -524,11 +553,31 @@ export function HeroBannerManager() {
                         type="text"
                         value={slide.linkUrl || ''}
                         onChange={(e) => handleUpdateSlide(index, { linkUrl: e.target.value })}
-                        placeholder="/category/Materials or https://..."
+                        placeholder="/product/slug or /category/name"
                         className="w-full h-9 pl-8 pr-3 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-hidden focus:border-[#012169]"
                       />
                     </div>
                   </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">
+                    Bullet Points (Optional, one per line — turns slide into Venture-style split promo banner)
+                  </label>
+                  <textarea
+                    rows={3}
+                    value={(slide.bullets || []).join('\n')}
+                    onChange={(e) =>
+                      handleUpdateSlide(index, {
+                        bullets: e.target.value
+                          .split('\n')
+                          .map((s) => s.trim())
+                          .filter(Boolean),
+                      })
+                    }
+                    placeholder="Enter up to 3 bullet points, one per line..."
+                    className="w-full p-2.5 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-hidden focus:border-[#012169]"
+                  />
                 </div>
               </div>
 

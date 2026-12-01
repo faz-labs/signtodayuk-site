@@ -1,4 +1,4 @@
-'use client';
+﻿'use client';
 
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
@@ -26,14 +26,14 @@ export function HomeTestimonialsRotator({ reviews }: HomeTestimonialsRotatorProp
   return (
     <div className="bg-[var(--bg-card-2)] p-4 sm:p-5 border border-white/10 flex flex-col justify-between space-y-4">
       <div className="space-y-3">
-        <h2 className="text-[19.5px] font-bold text-white border-b border-white/15 pb-2">
+        <h2 className="text-xl font-bold text-white border-b border-white/15 pb-2">
           What the Trade Say About Us
         </h2>
 
         {current ? (
           <blockquote className="space-y-2">
             <Quote className="h-5 w-5 text-[var(--accent)]" />
-            <p className="text-[13px] italic text-[var(--text-muted)] leading-relaxed">
+            <p className="text-sm italic text-[var(--text-muted)] leading-relaxed">
               &ldquo;{current.review}&rdquo;
             </p>
             <footer className="text-xs font-bold text-white">
@@ -42,7 +42,7 @@ export function HomeTestimonialsRotator({ reviews }: HomeTestimonialsRotatorProp
             </footer>
           </blockquote>
         ) : (
-          <p className="text-[12px] text-[var(--text-subtle)]">
+          <p className="text-xs text-[var(--text-subtle)]">
             Customer reviews uploaded via our CMS will appear here.
           </p>
         )}

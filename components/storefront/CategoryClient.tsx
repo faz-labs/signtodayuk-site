@@ -1,4 +1,4 @@
-'use client';
+﻿'use client';
 
 import React, { useEffect, useMemo } from 'react';
 import { CategoryConfig, Product } from '@/lib/types';
@@ -37,9 +37,9 @@ export function CategoryClient({
   return (
     <div className="space-y-5">
       <div className="bg-[var(--bg-card-2)] border border-white/10 p-5 space-y-1.5">
-        <h1 className="text-2xl font-extrabold text-white">{categoryName}</h1>
+        <h1 className="text-2xl sm:text-3xl font-black text-white">{categoryName}</h1>
         {categoryMeta?.description && (
-          <p className="text-[13px] text-[var(--text-muted)]">{categoryMeta.description}</p>
+          <p className="text-sm text-[var(--text-muted)]">{categoryMeta.description}</p>
         )}
       </div>
 
@@ -56,7 +56,7 @@ export function CategoryClient({
       ) : (
         grouped.map(([subName, items]) => (
           <section key={subName} className="space-y-2">
-            <h2 className="text-[19.5px] font-bold text-white border-b border-white/15 pb-1.5">
+            <h2 className="text-xl font-bold text-white border-b border-white/15 pb-1.5">
               {subName}
             </h2>
             <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-0">

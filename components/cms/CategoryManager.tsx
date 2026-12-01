@@ -2,7 +2,6 @@
 
 import React, { useState, useRef } from 'react';
 import { CategoryConfig, CategoryMenuGroup, Product } from '@/lib/types';
-import { seedDefaultNavCategories } from '@/lib/db';
 import { MenuGroupsEditor } from '@/components/cms/MenuGroupsEditor';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
@@ -79,7 +78,6 @@ export function CategoryManager({
   const [formShowInNav, setFormShowInNav] = useState<boolean>(true);
   const [formNavSide, setFormNavSide] = useState<'left' | 'right'>('left');
   const [formMenuGroups, setFormMenuGroups] = useState<CategoryMenuGroup[]>([]);
-  const [isSeedingNav, setIsSeedingNav] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [modalError, setModalError] = useState('');
@@ -284,7 +282,7 @@ export function CategoryManager({
     if (!onPurgeMockData) return;
     if (
       !window.confirm(
-        'Are you sure you want to permanently delete all mock / seed dummy data from Firestore? This will remove all dummy test categories (e.g. brochures, mugs, flyers, hoodies, pens) and keep only your genuine custom items.'
+        'Are you sure you want to permanently delete any legacy seed / demo data from Firestore and keep only your uploaded items?'
       )
     ) {
       return;
@@ -325,32 +323,12 @@ export function CategoryManager({
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
-          <button
-            type="button"
-            disabled={isSeedingNav}
-            onClick={async () => {
-              setIsSeedingNav(true);
-              try {
-                const seeded = await seedDefaultNavCategories();
-                showSuccess(`Seeded ${seeded.length} navigation categories (Materials, Roller Banners, Exhibition, Flags, Replacement Graphics).`);
-                window.location.reload();
-              } catch (err: any) {
-                alert(err.message || 'Failed to seed navigation categories.');
-              } finally {
-                setIsSeedingNav(false);
-              }
-            }}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 text-xs font-bold border border-amber-200 transition-colors cursor-pointer disabled:opacity-50"
-          >
-            <span>{isSeedingNav ? 'Seeding...' : 'Seed Default Nav'}</span>
-          </button>
-
           {onPurgeMockData && (
             <button
               onClick={handlePurgeMockData}
               disabled={isPurging}
               className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-bold border border-rose-200 transition-colors cursor-pointer disabled:opacity-50"
-              title="Permanently remove all dummy/mock seed categories from Firestore"
+              title="Permanently remove any legacy mock data from Firestore"
             >
               <Broom weight="bold" className="h-4 w-4" />
               <span>{isPurging ? 'Purging...' : 'Purge Mock Data'}</span>

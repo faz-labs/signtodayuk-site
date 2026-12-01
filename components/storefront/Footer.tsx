@@ -1,4 +1,4 @@
-import React from 'react';
+﻿import React from 'react';
 import Link from 'next/link';
 import { ArtworkGuide, SiteSettings } from '@/lib/types';
 import { isPlaceholderValue } from '@/lib/siteSettings';
@@ -23,7 +23,7 @@ export function Footer({ settings, latestPost }: FooterProps) {
           {/* Column 1: From Our Blog (optional in v1) */}
           {showBlog && (
             <div className="space-y-2.5">
-              <h3 className="text-[14px] font-bold text-white border-b border-white/15 pb-1.5">
+              <h3 className="text-sm font-bold text-white border-b border-white/15 pb-1.5">
                 From Our Blog
               </h3>
               {latestPost ? (
@@ -54,7 +54,7 @@ export function Footer({ settings, latestPost }: FooterProps) {
               ) : (
                 <Link
                   href="/artwork-guides"
-                  className="inline-block text-[12px] text-[var(--accent)] hover:underline"
+                  className="inline-block text-xs text-[var(--accent)] hover:underline"
                 >
                   Visit our blog &amp; guides &raquo;
                 </Link>
@@ -64,10 +64,10 @@ export function Footer({ settings, latestPost }: FooterProps) {
 
           {/* Column 2: About Our Service */}
           <div className="space-y-2">
-            <h3 className="text-[14px] font-bold text-white border-b border-white/15 pb-1.5">
+            <h3 className="text-sm font-bold text-white border-b border-white/15 pb-1.5">
               About Our Service
             </h3>
-            <ul className="space-y-1.5 text-[12px]">
+            <ul className="space-y-1.5 text-xs">
               {(settings.footerLinks?.aboutService || []).map((item, idx) => (
                 <li key={`${item.href}-${idx}`}>
                   <Link
@@ -83,10 +83,10 @@ export function Footer({ settings, latestPost }: FooterProps) {
 
           {/* Column 3: Reseller Resources */}
           <div className="space-y-2">
-            <h3 className="text-[14px] font-bold text-white border-b border-white/15 pb-1.5">
+            <h3 className="text-sm font-bold text-white border-b border-white/15 pb-1.5">
               Reseller Resources
             </h3>
-            <ul className="space-y-1.5 text-[12px]">
+            <ul className="space-y-1.5 text-xs">
               {(settings.footerLinks?.resellerResources || []).map((item, idx) => (
                 <li key={`${item.href}-${idx}`}>
                   <Link
@@ -103,7 +103,7 @@ export function Footer({ settings, latestPost }: FooterProps) {
           {/* Column 4: Secure Payments (only shown if payments enabled) */}
           {showPayments && (
             <div className="space-y-2">
-              <h3 className="text-[14px] font-bold text-white border-b border-white/15 pb-1.5">
+              <h3 className="text-sm font-bold text-white border-b border-white/15 pb-1.5">
                 Secure Payments
               </h3>
               <p className="text-[11px] text-[var(--text-subtle)]">

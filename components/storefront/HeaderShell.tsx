@@ -4,7 +4,7 @@ import React, { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { CategoryConfig, Product, SiteSettings } from '@/lib/types';
-import { DEFAULT_NAV_CATEGORIES, isPlaceholderValue } from '@/lib/siteSettings';
+import { isPlaceholderValue } from '@/lib/siteSettings';
 import { slugify } from '@/lib/utils';
 import { useStorefront } from './StorefrontContext';
 import { ChevronDown, Menu, X, Mail } from 'lucide-react';
@@ -15,13 +15,6 @@ interface HeaderShellProps {
   settings: SiteSettings;
 }
 
-const RIGHT_NAV_ITEMS = [
-  { label: 'Artwork', href: '/artwork-guides' },
-  { label: 'Reseller Resources', href: '/reseller-resources' },
-  { label: 'FAQs', href: '/faqs' },
-  { label: 'Contact', href: '/contact-us' },
-];
-
 export function HeaderShell({ categories, products, settings }: HeaderShellProps) {
   const pathname = usePathname() || '/';
   const { breadcrumbs } = useStorefront();
@@ -29,14 +22,27 @@ export function HeaderShell({ categories, products, settings }: HeaderShellProps
   const [mobileOpen, setMobileOpen] = useState(false);
   const [expandedMobileCat, setExpandedMobileCat] = useState<string | null>(null);
 
-  // Merge CMS nav categories with Venture Banners structure fallback when empty
+  // Strictly CMS-managed categories (no hardcoded fallback categories)
   const navCategories = useMemo(() => {
-    const activeCats = (categories || []).filter(
-      (c) => c && c.name && c.showInNav !== false && c.navSide !== 'right'
-    );
-    const source = activeCats.length > 0 ? activeCats : DEFAULT_NAV_CATEGORIES;
-    return [...source].sort((a, b) => (a.navOrder ?? 99) - (b.navOrder ?? 99));
+    return (categories || [])
+      .filter((c) => c && c.name && c.showInNav !== false && c.navSide !== 'right')
+      .sort((a, b) => (a.navOrder ?? 99) - (b.navOrder ?? 99));
   }, [categories]);
+
+  const rightNavCategories = useMemo(() => {
+    return (categories || [])
+      .filter((c) => c && c.name && c.showInNav !== false && c.navSide === 'right')
+      .sort((a, b) => (a.navOrder ?? 99) - (b.navOrder ?? 99));
+  }, [categories]);
+
+  const rightNavLinks = useMemo(() => {
+    const customLinks = (settings.headerRightLinks || []).filter((l) => l.label && l.href);
+    const catLinks = rightNavCategories.map((c) => ({
+      label: c.name,
+      href: `/category/${encodeURIComponent(c.name)}`,
+    }));
+    return [...catLinks, ...customLinks];
+  }, [rightNavCategories, settings.headerRightLinks]);
 
   const activeCategoryObj = useMemo(
     () => navCategories.find((c) => c.name === hoveredCat) || null,
@@ -51,7 +57,6 @@ export function HeaderShell({ categories, products, settings }: HeaderShellProps
 
   const phoneDisplay = !isPlaceholderValue(settings.phone) ? settings.phone : '';
 
-  // Derive default breadcrumbs on inner pages if page didn't set custom breadcrumbs
   const autoBreadcrumbs = useMemo(() => {
     if (pathname === '/') return [];
     if (breadcrumbs && breadcrumbs.length > 0) return breadcrumbs;
@@ -92,15 +97,8 @@ export function HeaderShell({ categories, products, settings }: HeaderShellProps
                 className="h-10 sm:h-12 w-auto object-contain"
               />
             ) : (
-              <div className="flex items-center gap-2">
-                <div className="bg-[var(--bg-panel)] text-white font-extrabold px-2.5 py-1.5 text-lg tracking-tight leading-none rounded-xs">
-                  SIGN<span className="text-[var(--accent)]">TODAY</span>
-                </div>
-                {settings.tradeOnly && (
-                  <span className="hidden sm:inline-block text-[11px] font-bold uppercase tracking-wider text-slate-500">
-                    Trade Large-Format Print
-                  </span>
-                )}
+              <div className="bg-[var(--bg-panel)] text-white font-black px-2.5 py-1.5 text-lg tracking-tight leading-none rounded-xs">
+                {settings.businessName || 'SIGN TODAY'}
               </div>
             )}
           </Link>
@@ -142,10 +140,9 @@ export function HeaderShell({ categories, products, settings }: HeaderShellProps
         onMouseLeave={() => setHoveredCat(null)}
       >
         <div className="max-w-[1260px] mx-auto px-3 sm:px-4">
-          {/* Desktop Navigation */}
-          <div className="hidden lg:flex items-center justify-between text-[12px] font-bold">
+          <div className="hidden lg:flex items-center justify-between text-xs font-bold">
             {/* Left items: Home + CMS Categories */}
-            <div className="flex items-center">
+            <div className="flex items-center flex-wrap">
               <Link
                 href="/"
                 className={`px-3 py-2.5 transition-colors whitespace-nowrap ${
@@ -162,8 +159,7 @@ export function HeaderShell({ categories, products, settings }: HeaderShellProps
                 const catHref = `/category/${encodeURIComponent(cat.name)}`;
                 const isActive =
                   pathname.toLowerCase().includes(`/category/${catSlug}`) ||
-                  pathname.toLowerCase().includes(`/category/${encodeURIComponent(cat.name).toLowerCase()}`) ||
-                  (cat.name.toLowerCase() === 'materials' && pathname.startsWith('/materials'));
+                  pathname.toLowerCase().includes(`/category/${encodeURIComponent(cat.name).toLowerCase()}`);
 
                 const hasGroups = Array.isArray(cat.menuGroups) && cat.menuGroups.length > 0;
                 const hasProducts = products.some(
@@ -194,26 +190,28 @@ export function HeaderShell({ categories, products, settings }: HeaderShellProps
               })}
             </div>
 
-            {/* Right items */}
-            <div className="flex items-center">
-              {RIGHT_NAV_ITEMS.map((item) => {
-                const isActive = pathname === item.href || pathname.startsWith(`${item.href}/`);
-                return (
-                  <Link
-                    key={item.href}
-                    href={item.href}
-                    onMouseEnter={() => setHoveredCat(null)}
-                    className={`px-3 py-2.5 transition-colors whitespace-nowrap ${
-                      isActive
-                        ? 'bg-[var(--accent)] text-white'
-                        : 'text-[var(--text-muted)] hover:bg-[var(--bg-card)] hover:text-white'
-                    }`}
-                  >
-                    {item.label}
-                  </Link>
-                );
-              })}
-            </div>
+            {/* Right items (strictly from CMS navSide=right or SiteSettings headerRightLinks) */}
+            {rightNavLinks.length > 0 && (
+              <div className="flex items-center">
+                {rightNavLinks.map((item) => {
+                  const isActive = pathname === item.href || pathname.startsWith(`${item.href}/`);
+                  return (
+                    <Link
+                      key={`${item.href}-${item.label}`}
+                      href={item.href}
+                      onMouseEnter={() => setHoveredCat(null)}
+                      className={`px-3 py-2.5 transition-colors whitespace-nowrap ${
+                        isActive
+                          ? 'bg-[var(--accent)] text-white'
+                          : 'text-[var(--text-muted)] hover:bg-[var(--bg-card)] hover:text-white'
+                      }`}
+                    >
+                      {item.label}
+                    </Link>
+                  );
+                })}
+              </div>
+            )}
           </div>
         </div>
 
@@ -235,7 +233,7 @@ export function HeaderShell({ categories, products, settings }: HeaderShellProps
                     .sort((a, b) => (a.order ?? 99) - (b.order ?? 99))
                     .map((group) => (
                       <div key={group.title}>
-                        <div className="text-[13px] font-bold text-white border-b border-white/15 pb-1.5 mb-2">
+                        <div className="text-sm font-bold text-white border-b border-white/15 pb-1.5 mb-2">
                           {group.title}
                         </div>
                         <ul className="space-y-1.5">
@@ -244,11 +242,11 @@ export function HeaderShell({ categories, products, settings }: HeaderShellProps
                               <Link
                                 href={getProductHref(item.url || item.productSlug)}
                                 onClick={() => setHoveredCat(null)}
-                                className="inline-flex items-center gap-1.5 text-[12px] text-[var(--text-muted)] hover:text-[var(--accent)] transition-colors"
+                                className="inline-flex items-center gap-1.5 text-xs text-[var(--text-muted)] hover:text-[var(--accent)] transition-colors"
                               >
                                 <span>{item.label}</span>
                                 {item.isNew && (
-                                  <span className="px-1.5 py-0.5 text-[9px] font-extrabold uppercase bg-[var(--success)] text-[#1f2400] rounded-xs leading-none">
+                                  <span className="px-1.5 py-0.5 text-[9px] font-black uppercase bg-[var(--success)] text-[#1f2400] rounded-xs leading-none">
                                     NEW
                                   </span>
                                 )}
@@ -273,11 +271,11 @@ export function HeaderShell({ categories, products, settings }: HeaderShellProps
                             : `/product/${encodeURIComponent(prod.slug)}`
                         }
                         onClick={() => setHoveredCat(null)}
-                        className="inline-flex items-center gap-1.5 text-[12px] text-[var(--text-muted)] hover:text-[var(--accent)]"
+                        className="inline-flex items-center gap-1.5 text-xs text-[var(--text-muted)] hover:text-[var(--accent)]"
                       >
                         <span>{prod.title}</span>
                         {prod.isNew && (
-                          <span className="px-1.5 py-0.5 text-[9px] font-extrabold uppercase bg-[var(--success)] text-[#1f2400] rounded-xs leading-none">
+                          <span className="px-1.5 py-0.5 text-[9px] font-black uppercase bg-[var(--success)] text-[#1f2400] rounded-xs leading-none">
                             NEW
                           </span>
                         )}
@@ -358,9 +356,9 @@ export function HeaderShell({ categories, products, settings }: HeaderShellProps
                   </div>
                 );
               })}
-              {RIGHT_NAV_ITEMS.map((item) => (
+              {rightNavLinks.map((item) => (
                 <Link
-                  key={item.href}
+                  key={`${item.href}-${item.label}`}
                   href={item.href}
                   onClick={() => setMobileOpen(false)}
                   className="block px-4 py-3 text-sm font-bold text-[var(--text-muted)] hover:bg-[var(--accent)] hover:text-white"
@@ -383,7 +381,7 @@ export function HeaderShell({ categories, products, settings }: HeaderShellProps
       {/* 4. Orange Breadcrumb Bar on inner pages */}
       {autoBreadcrumbs.length > 0 && (
         <div className="bg-[var(--accent)] text-white">
-          <div className="max-w-[1260px] mx-auto px-3 sm:px-4 py-1.5 text-[12px] font-semibold flex flex-wrap items-center gap-1.5">
+          <div className="max-w-[1260px] mx-auto px-3 sm:px-4 py-1.5 text-xs font-semibold flex flex-wrap items-center gap-1.5">
             {autoBreadcrumbs.map((crumb, idx) => (
               <React.Fragment key={`${crumb.label}-${idx}`}>
                 {idx > 0 && <span className="opacity-80">&raquo;</span>}

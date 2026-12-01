@@ -1,4 +1,4 @@
-import React from 'react';
+﻿import React from 'react';
 import Link from 'next/link';
 import type { Metadata } from 'next';
 import { getProducts } from '@/lib/db';
@@ -20,8 +20,8 @@ export default async function ProductTemplatesPage() {
   return (
     <div className="space-y-4">
       <div className="bg-[var(--bg-card-2)] border border-white/10 p-5 space-y-2">
-        <h1 className="text-2xl font-extrabold text-white">Product Artwork Templates</h1>
-        <p className="text-[13px] text-[var(--text-muted)]">
+        <h1 className="text-2xl sm:text-3xl font-black text-white">Product Artwork Templates</h1>
+        <p className="text-sm text-[var(--text-muted)]">
           Download press-ready artwork templates (INDD, AI, EPS, PDF) configured for Sign Today display hardware and signage.
         </p>
       </div>
@@ -43,7 +43,7 @@ export default async function ProductTemplatesPage() {
             className="bg-[var(--bg-card-2)] border border-white/10 p-4 space-y-3"
           >
             <div className="flex items-center justify-between border-b border-white/15 pb-2">
-              <h2 className="text-[16px] font-bold text-white">{prod.title}</h2>
+              <h2 className="text-base font-bold text-white">{prod.title}</h2>
               <Link
                 href={`/product/${encodeURIComponent(prod.slug)}`}
                 className="text-xs font-bold text-[var(--accent)] hover:underline"

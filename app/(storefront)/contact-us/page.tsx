@@ -1,4 +1,4 @@
-import React from 'react';
+﻿import React from 'react';
 import type { Metadata } from 'next';
 import { getSiteSettingsServer } from '@/lib/db.server';
 import { isPlaceholderValue, sanitizePhoneForHref } from '@/lib/siteSettings';
@@ -46,9 +46,9 @@ export default async function ContactUsPage({
     <div className="space-y-5">
       <div className="bg-[var(--bg-card-2)] border border-white/10 p-5 space-y-2">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h1 className="text-2xl font-extrabold text-white">Contact Us</h1>
+          <h1 className="text-2xl sm:text-3xl font-black text-white">Contact Us</h1>
           <span
-            className={`px-2 py-0.5 text-[11px] font-extrabold rounded-xs ${
+            className={`px-2 py-0.5 text-[11px] font-black rounded-xs ${
               openStatus.isOpen
                 ? 'bg-[var(--success)] text-[#1a2200]'
                 : 'bg-[var(--danger)] text-white'
@@ -57,7 +57,7 @@ export default async function ContactUsPage({
             {openStatus.statusText} NOW
           </span>
         </div>
-        <p className="text-[13px] text-[var(--text-muted)]">
+        <p className="text-sm text-[var(--text-muted)]">
           Get in touch with {resolvedSettings.businessName || 'Sign Today'} for trade pricing, artwork queries, or express turnaround availability.
         </p>
       </div>
@@ -69,7 +69,7 @@ export default async function ContactUsPage({
 
         <div className="md:col-span-5 space-y-4">
           <div className="bg-[var(--bg-card-2)] border border-white/10 p-4 space-y-2.5 text-xs">
-            <h2 className="text-[16px] font-bold text-white border-b border-white/15 pb-1.5">
+            <h2 className="text-base font-bold text-white border-b border-white/15 pb-1.5">
               Trade Desk Details
             </h2>
             {phoneDisplay && (
@@ -109,7 +109,7 @@ export default async function ContactUsPage({
           </div>
 
           <div className="bg-[var(--bg-card-2)] border border-white/10 p-4 space-y-2 text-xs">
-            <h3 className="text-[14.3px] font-bold text-white border-b border-white/15 pb-1.5">
+            <h3 className="text-sm font-bold text-white border-b border-white/15 pb-1.5">
               Opening Hours (UK Time)
             </h3>
             <ul className="space-y-1">

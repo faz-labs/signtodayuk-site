@@ -31,7 +31,7 @@ import {
   ProfitTableConfig,
   SiteSettings,
 } from './types';
-import { DEFAULT_NAV_CATEGORIES, DEFAULT_SITE_SETTINGS } from './siteSettings';
+import { DEFAULT_SITE_SETTINGS } from './siteSettings';
 import {
   INITIAL_CATEGORIES,
   SEED_PRODUCTS,
@@ -1769,6 +1769,15 @@ export function getLocalSiteSettings(): SiteSettings {
         socialLinks: { ...DEFAULT_SITE_SETTINGS.socialLinks, ...(parsed.socialLinks || {}) },
         footerLinks: { ...DEFAULT_SITE_SETTINGS.footerLinks, ...(parsed.footerLinks || {}) },
         seo: { ...DEFAULT_SITE_SETTINGS.seo, ...(parsed.seo || {}) },
+        tradePromo: {
+          ...DEFAULT_SITE_SETTINGS.tradePromo,
+          ...(parsed.tradePromo || {}),
+          enabled: parsed.tradePromo?.enabled ?? DEFAULT_SITE_SETTINGS.tradePromo?.enabled ?? false,
+        },
+        pageContents: {
+          ...DEFAULT_SITE_SETTINGS.pageContents,
+          ...(parsed.pageContents || {}),
+        },
       };
     }
   } catch {}
@@ -1805,7 +1814,11 @@ export async function getSiteSettings(): Promise<SiteSettings> {
           tradePromo: {
             ...DEFAULT_SITE_SETTINGS.tradePromo,
             ...(data.tradePromo || {}),
-            enabled: data.tradePromo?.enabled ?? DEFAULT_SITE_SETTINGS.tradePromo?.enabled ?? true,
+            enabled: data.tradePromo?.enabled ?? DEFAULT_SITE_SETTINGS.tradePromo?.enabled ?? false,
+          },
+          pageContents: {
+            ...DEFAULT_SITE_SETTINGS.pageContents,
+            ...(data.pageContents || {}),
           },
         };
         memorySiteSettings = { data: merged, timestamp: now };
@@ -1830,6 +1843,15 @@ export async function saveSiteSettings(updates: Partial<SiteSettings>): Promise<
     socialLinks: { ...current.socialLinks, ...(updates.socialLinks || {}) },
     footerLinks: { ...current.footerLinks, ...(updates.footerLinks || {}) },
     seo: { ...current.seo, ...(updates.seo || {}) },
+    tradePromo: {
+      ...current.tradePromo,
+      ...(updates.tradePromo || {}),
+      enabled: updates.tradePromo?.enabled ?? current.tradePromo?.enabled ?? false,
+    },
+    pageContents: {
+      ...current.pageContents,
+      ...(updates.pageContents || {}),
+    },
     updatedAt: Date.now(),
   };
 
@@ -1841,15 +1863,6 @@ export async function saveSiteSettings(updates: Partial<SiteSettings>): Promise<
   memorySiteSettings = { data: merged, timestamp: Date.now() };
   saveLocalSiteSettings(merged);
   return merged;
-}
-
-export async function seedDefaultNavCategories(): Promise<CategoryConfig[]> {
-  const created: CategoryConfig[] = [];
-  for (const cat of DEFAULT_NAV_CATEGORIES) {
-    const res = await createCategory(cat);
-    created.push(res);
-  }
-  return created;
 }
 
 

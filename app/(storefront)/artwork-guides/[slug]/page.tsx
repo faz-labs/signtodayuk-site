@@ -39,9 +39,9 @@ export default async function ArtworkGuideDetailPage({
             {guide.category}
           </span>
         )}
-        <h1 className="text-2xl font-extrabold text-white">{guide.title}</h1>
+        <h1 className="text-2xl sm:text-3xl font-black text-white">{guide.title}</h1>
         {guide.shortDescription && (
-          <p className="text-[13px] text-[var(--text-muted)]">{guide.shortDescription}</p>
+          <p className="text-sm text-[var(--text-muted)]">{guide.shortDescription}</p>
         )}
       </div>
 
@@ -54,7 +54,7 @@ export default async function ArtworkGuideDetailPage({
       )}
 
       <div
-        className="vb-rich-text text-[13px] leading-relaxed"
+        className="vb-rich-text text-sm leading-relaxed"
         dangerouslySetInnerHTML={{ __html: guide.content }}
       />
 

@@ -86,7 +86,7 @@ export function ProductManager({
   // Bulk Price Adjustment state
   const [isBulkPriceModalOpen, setIsBulkPriceModalOpen] = useState(false);
   const [bulkScope, setBulkScope] = useState<'all' | 'category' | 'product'>('all');
-  const [bulkCategory, setBulkCategory] = useState<string>(categories?.[0]?.name || 'Materials');
+  const [bulkCategory, setBulkCategory] = useState<string>(categories?.[0]?.name || '');
   const [bulkProductId, setBulkProductId] = useState<string>('');
   const [bulkDirection, setBulkDirection] = useState<'increase' | 'decrease'>('increase');
   const [bulkPercent, setBulkPercent] = useState<string>('10');
@@ -780,8 +780,23 @@ export function ProductManager({
                             />
                           </div>
                           <div>
-                            <div className="font-bold text-slate-900 line-clamp-1 max-w-xs">
-                              {product.title}
+                            <div className="font-bold text-slate-900 line-clamp-1 max-w-xs flex items-center gap-1.5 flex-wrap">
+                              <span>{product.title}</span>
+                              {product.kind === 'material' && (
+                                <span className="px-1.5 py-0.5 rounded bg-purple-100 text-purple-800 text-[9px] font-black uppercase">
+                                  Sidebar Material
+                                </span>
+                              )}
+                              {product.isFeatured && (
+                                <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[9px] font-black uppercase">
+                                  Featured
+                                </span>
+                              )}
+                              {product.isNew && (
+                                <span className="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 text-[9px] font-black uppercase">
+                                  New
+                                </span>
+                              )}
                             </div>
                             <div className="text-[11px] text-slate-400 font-mono">
                               /{product.slug}
@@ -793,7 +808,7 @@ export function ProductManager({
                       {/* Category */}
                       <td className="py-3.5 px-4">
                         <Badge
-                          variant={product.category === 'Printing' ? 'uk-blue' : 'default'}
+                          variant="default"
                           className="font-bold"
                         >
                           {product.category}
@@ -820,8 +835,20 @@ export function ProductManager({
                         ) : (
                           <>
                             <div className="font-black text-slate-900">
-                              {formatCurrency(activePrice)}
+                              {formatCurrency(
+                                product.pricingMode === 'per_sqm' && product.pricePerSqm
+                                  ? product.pricePerSqm
+                                  : product.fromPrice ?? activePrice
+                              )}
+                              {product.pricingMode === 'per_sqm' && (
+                                <span className="text-[10px] font-bold text-slate-500 ml-1">/m²</span>
+                              )}
                             </div>
+                            {product.pricingMode && (
+                              <div className="text-[10px] text-slate-500 font-semibold uppercase">
+                                {product.pricingMode.replace('_', ' ')}
+                              </div>
+                            )}
                             {product.discountedPrice && (
                               <div className="text-[10px] text-[#C8102E] font-semibold">
                                 -{discount}% OFF

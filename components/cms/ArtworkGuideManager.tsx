@@ -30,6 +30,8 @@ import {
 } from '@phosphor-icons/react';
 import { ArtworkGuide, ArtworkGuideInput } from '@/lib/types';
 import { slugify } from '@/lib/utils';
+import { getAdminAuthHeaders } from '@/lib/auth-context';
+import { convertAndOptimizeImage } from '@/lib/image-optimizer';
 import { Modal } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/Button';
 import {
@@ -70,8 +72,10 @@ export function ArtworkGuideManager({ initialGuides = [], onRefreshData }: Artwo
   const [title, setTitle] = useState('');
   const [slug, setSlug] = useState('');
   const [category, setCategory] = useState(CATEGORY_OPTIONS[0]);
+  const [guideType, setGuideType] = useState<'guide' | 'blog'>('guide');
   const [shortDescription, setShortDescription] = useState('');
   const [imageUrl, setImageUrl] = useState('');
+  const [isUploadingImg, setIsUploadingImg] = useState(false);
   const [readingTime, setReadingTime] = useState('3 min read');
   const [order, setOrder] = useState<number>(1);
   const [isPublished, setIsPublished] = useState(true);
@@ -115,12 +119,13 @@ export function ArtworkGuideManager({ initialGuides = [], onRefreshData }: Artwo
     setTitle('');
     setSlug('');
     setCategory(CATEGORY_OPTIONS[0]);
+    setGuideType('guide');
     setShortDescription('');
-    setImageUrl('https://images.unsplash.com/photo-1541701494587-cb58502866ab?auto=format&fit=crop&w=1200&q=80');
+    setImageUrl('');
     setReadingTime('3 min read');
     setOrder(guides.length + 1);
     setIsPublished(true);
-    setContentHtml('<h2>Introduction</h2><p>Provide detailed artwork guidelines, specifications, and prepress instructions here...</p>');
+    setContentHtml('');
     setEditorMode('visual');
     setFormError('');
     setIsModalOpen(true);
@@ -131,8 +136,9 @@ export function ArtworkGuideManager({ initialGuides = [], onRefreshData }: Artwo
     setTitle(guide.title);
     setSlug(guide.slug);
     setCategory(guide.category || CATEGORY_OPTIONS[0]);
+    setGuideType(guide.type === 'blog' ? 'blog' : 'guide');
     setShortDescription(guide.shortDescription);
-    setImageUrl(guide.imageUrl);
+    setImageUrl(guide.imageUrl || '');
     setReadingTime(guide.readingTime || '3 min read');
     setOrder(guide.order || 1);
     setIsPublished(guide.isPublished !== false);
@@ -226,10 +232,6 @@ export function ArtworkGuideManager({ initialGuides = [], onRefreshData }: Artwo
       setFormError('Please provide a short description for the card overview.');
       return;
     }
-    if (!imageUrl.trim()) {
-      setFormError('Please provide a featured image URL.');
-      return;
-    }
 
     let finalHtml = contentHtml;
     if (editorMode === 'visual' && visualEditorRef.current) {
@@ -249,6 +251,7 @@ export function ArtworkGuideManager({ initialGuides = [], onRefreshData }: Artwo
         title: title.trim(),
         slug: slug.trim() || slugify(title),
         category: category || 'Artwork Setup',
+        type: guideType,
         shortDescription: shortDescription.trim(),
         imageUrl: imageUrl.trim(),
         readingTime: readingTime.trim() || '3 min read',
@@ -401,15 +404,16 @@ export function ArtworkGuideManager({ initialGuides = [], onRefreshData }: Artwo
             >
               <div>
                 {/* Thumbnail Image Header */}
-                <div className="relative aspect-video w-full bg-slate-100 overflow-hidden">
-                  <img
-                    src={guide.imageUrl || 'https://images.unsplash.com/photo-1541701494587-cb58502866ab?auto=format&fit=crop&w=800&q=80'}
-                    alt={guide.title}
-                    className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                    onError={(e) => {
-                      e.currentTarget.src = 'https://images.unsplash.com/photo-1541701494587-cb58502866ab?auto=format&fit=crop&w=800&q=80';
-                    }}
-                  />
+                <div className="relative aspect-video w-full bg-slate-100 overflow-hidden flex items-center justify-center">
+                  {guide.imageUrl ? (
+                    <img
+                      src={guide.imageUrl}
+                      alt={guide.title}
+                      className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                    />
+                  ) : (
+                    <ImageIcon className="h-8 w-8 text-slate-300" />
+                  )}
                   <div className="absolute top-2.5 left-2.5 flex items-center gap-1.5">
                     <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-[#012169] text-white shadow-xs">
                       {guide.category || 'Artwork Setup'}
@@ -609,22 +613,65 @@ export function ArtworkGuideManager({ initialGuides = [], onRefreshData }: Artwo
 
               <div className="sm:col-span-6">
                 <label className="block text-xs font-bold text-slate-700 mb-1">
-                  Featured Image URL <span className="text-rose-500">*</span>
+                  Featured Image (Upload to S3 or URL)
                 </label>
-                <div className="relative flex items-center">
-                  <span className="absolute left-3 text-slate-400">
-                    <ImageIcon className="h-4 w-4" />
-                  </span>
-                  <input
-                    type="url"
-                    required
-                    value={imageUrl}
-                    onChange={(e) => setImageUrl(e.target.value)}
-                    placeholder="https://images.unsplash.com/..."
-                    className="w-full h-10 pl-9 pr-3.5 rounded-xl border border-slate-200 bg-white text-xs text-slate-900 focus:outline-hidden focus:border-[#012169]"
-                  />
+                <div className="flex items-center gap-2">
+                  <div className="relative flex items-center flex-1">
+                    <span className="absolute left-3 text-slate-400">
+                      <ImageIcon className="h-4 w-4" />
+                    </span>
+                    <input
+                      type="text"
+                      value={imageUrl}
+                      onChange={(e) => setImageUrl(e.target.value)}
+                      placeholder="https://... or upload"
+                      className="w-full h-10 pl-9 pr-3.5 rounded-xl border border-slate-200 bg-white text-xs text-slate-900 focus:outline-hidden focus:border-[#012169]"
+                    />
+                  </div>
+                  <label className="inline-flex items-center px-3 h-10 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-bold text-slate-800 cursor-pointer shrink-0">
+                    {isUploadingImg ? '...' : 'Upload'}
+                    <input
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      onChange={async (e) => {
+                        const f = e.target.files?.[0];
+                        if (!f) return;
+                        setIsUploadingImg(true);
+                        try {
+                          const opt = await convertAndOptimizeImage(f);
+                          const fd = new FormData();
+                          fd.append('files', opt);
+                          const res = await fetch('/api/upload', {
+                            method: 'POST',
+                            headers: await getAdminAuthHeaders(),
+                            body: fd,
+                          });
+                          const data = await res.json();
+                          if (res.ok && data.urls?.[0]) {
+                            setImageUrl(data.urls[0]);
+                          }
+                        } finally {
+                          setIsUploadingImg(false);
+                        }
+                      }}
+                    />
+                  </label>
                 </div>
               </div>
+            </div>
+
+            {/* Type: Artwork Guide vs Blog Post */}
+            <div className="flex items-center gap-4">
+              <label className="text-xs font-bold text-slate-700">Content Type:</label>
+              <select
+                value={guideType}
+                onChange={(e) => setGuideType(e.target.value as 'guide' | 'blog')}
+                className="h-9 px-3 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-900"
+              >
+                <option value="guide">Artwork Guide</option>
+                <option value="blog">Blog Post (for Footer &quot;From Our Blog&quot;)</option>
+              </select>
             </div>
 
             {/* Short Description */}
