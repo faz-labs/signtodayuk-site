@@ -1,4 +1,4 @@
-﻿import React from 'react';
+import React from 'react';
 import type { Metadata } from 'next';
 import { getSiteSettingsServer } from '@/lib/db.server';
 import { isPlaceholderValue, sanitizePhoneForHref } from '@/lib/siteSettings';

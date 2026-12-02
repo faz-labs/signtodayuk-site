@@ -1,4 +1,4 @@
-﻿import React from 'react';
+import React from 'react';
 import Link from 'next/link';
 import { SiteSettings } from '@/lib/types';
 import { isPlaceholderValue, sanitizePhoneForHref } from '@/lib/siteSettings';
