@@ -2,7 +2,7 @@
 
 import React, { useState, useRef } from 'react';
 import { CategoryConfig, CategoryMenuGroup, Product } from '@/lib/types';
-import { MenuGroupsEditor } from '@/components/cms/MenuGroupsEditor';
+import { SubcategoriesEditor } from '@/components/cms/MenuGroupsEditor';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
 import { Modal } from '@/components/ui/Modal';
@@ -70,6 +70,8 @@ export function CategoryManager({
   const [formNavOrder, setFormNavOrder] = useState<number>(10);
   const [formShowInNav, setFormShowInNav] = useState<boolean>(true);
   const [formNavSide, setFormNavSide] = useState<'left' | 'right'>('left');
+  const [formSubcategories, setFormSubcategories] = useState<string[]>([]);
+  const [formSubcategoryColumns, setFormSubcategoryColumns] = useState<Record<string, number>>({});
   const [formMenuGroups, setFormMenuGroups] = useState<CategoryMenuGroup[]>([]);
   const [isUploading, setIsUploading] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -160,6 +162,8 @@ export function CategoryManager({
     setFormNavOrder(categories.length + 1);
     setFormShowInNav(true);
     setFormNavSide('left');
+    setFormSubcategories([]);
+    setFormSubcategoryColumns({});
     setFormMenuGroups([]);
     setModalError('');
     setAddOpen(true);
@@ -183,9 +187,29 @@ export function CategoryManager({
     setFormNavOrder(typeof cat.navOrder === 'number' ? cat.navOrder : 99);
     setFormShowInNav(cat.showInNav !== false);
     setFormNavSide(cat.navSide === 'right' ? 'right' : 'left');
+    setFormSubcategories(Array.isArray(cat.subcategories) ? cat.subcategories : []);
+    setFormSubcategoryColumns(
+      cat.subcategoryColumns && typeof cat.subcategoryColumns === 'object' ? cat.subcategoryColumns : {}
+    );
     setFormMenuGroups(Array.isArray(cat.menuGroups) ? cat.menuGroups : []);
     setModalError('');
     setIsEditModalOpen(true);
+  };
+
+  const buildCleanedSubcategories = () => {
+    const cleanedSubs: string[] = [];
+    const cleanedCols: Record<string, number> = {};
+    formSubcategories.forEach((raw) => {
+      const name = raw.trim();
+      if (!name) return;
+      if (cleanedSubs.some((s) => s.toLowerCase() === name.toLowerCase())) return;
+      cleanedSubs.push(name);
+      const col = formSubcategoryColumns[raw] ?? formSubcategoryColumns[name];
+      if (col && col >= 1 && col <= 4) {
+        cleanedCols[name] = col;
+      }
+    });
+    return { cleanedSubs, cleanedCols };
   };
 
   // Submit Add Category
@@ -196,6 +220,7 @@ export function CategoryManager({
       return;
     }
 
+    const { cleanedSubs, cleanedCols } = buildCleanedSubcategories();
     setIsSubmitting(true);
     setModalError('');
     try {
@@ -215,6 +240,8 @@ export function CategoryManager({
         navOrder: Number(formNavOrder) || 99,
         showInNav: formShowInNav,
         navSide: formNavSide,
+        subcategories: cleanedSubs,
+        subcategoryColumns: cleanedCols,
         menuGroups: formMenuGroups,
       });
       showSuccess(`Created category "${formName.trim()}".`);
@@ -235,6 +262,7 @@ export function CategoryManager({
       return;
     }
 
+    const { cleanedSubs, cleanedCols } = buildCleanedSubcategories();
     setIsSubmitting(true);
     setModalError('');
     try {
@@ -254,6 +282,8 @@ export function CategoryManager({
         navOrder: Number(formNavOrder) || 99,
         showInNav: formShowInNav,
         navSide: formNavSide,
+        subcategories: cleanedSubs,
+        subcategoryColumns: cleanedCols,
         menuGroups: formMenuGroups,
       });
       showSuccess(`Updated category "${formName.trim()}".`);
@@ -450,11 +480,10 @@ export function CategoryManager({
                         <button
                           type="button"
                           onClick={() => handleToggleBestSeller(cat)}
-                          className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold transition-all cursor-pointer ${
-                            cat.isBestSeller
-                              ? 'bg-amber-50 text-amber-700 border border-amber-200 hover:bg-amber-100'
-                              : 'bg-slate-100 text-slate-500 hover:bg-slate-200'
-                          }`}
+                          className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold transition-all cursor-pointer ${cat.isBestSeller
+                            ? 'bg-amber-50 text-amber-700 border border-amber-200 hover:bg-amber-100'
+                            : 'bg-slate-100 text-slate-500 hover:bg-slate-200'
+                            }`}
                           title="Toggle enlisting in A-Z Mega Menu & Best Sellers"
                         >
                           <Flame weight={cat.isBestSeller ? 'fill' : 'bold'} className={`h-3.5 w-3.5 ${cat.isBestSeller ? 'text-amber-500' : 'text-slate-400'}`} />
@@ -743,7 +772,16 @@ export function CategoryManager({
                 </label>
               </div>
             </div>
-            <MenuGroupsEditor groups={formMenuGroups} onChange={setFormMenuGroups} />
+            <SubcategoriesEditor
+              subcategories={formSubcategories}
+              subcategoryColumns={formSubcategoryColumns}
+              categoryName={formName}
+              products={products}
+              onChange={(nextSubs, nextCols) => {
+                setFormSubcategories(nextSubs);
+                setFormSubcategoryColumns(nextCols);
+              }}
+            />
           </div>
 
           {/* Enlist in Best Sellers */}
@@ -1005,7 +1043,16 @@ export function CategoryManager({
                 </label>
               </div>
             </div>
-            <MenuGroupsEditor groups={formMenuGroups} onChange={setFormMenuGroups} />
+            <SubcategoriesEditor
+              subcategories={formSubcategories}
+              subcategoryColumns={formSubcategoryColumns}
+              categoryName={formName}
+              products={products}
+              onChange={(nextSubs, nextCols) => {
+                setFormSubcategories(nextSubs);
+                setFormSubcategoryColumns(nextCols);
+              }}
+            />
           </div>
 
           {/* Enlist in Best Sellers */}

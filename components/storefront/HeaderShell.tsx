@@ -3,7 +3,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { CategoryConfig, NavItem, NavLink, Product, SiteSettings } from '@/lib/types';
+import { CategoryConfig, NavColumn, NavGroup, NavItem, NavLink, Product, SiteSettings } from '@/lib/types';
 import { isPlaceholderValue } from '@/lib/siteSettings';
 import { slugify } from '@/lib/utils';
 import { useStorefront } from './StorefrontContext';
@@ -57,13 +57,154 @@ export function HeaderShell({
     }
   };
 
+  // Build Category -> Subcategories -> Products mega menu columns cleanly across 1-4 columns
+  const buildCategoryColumns = useMemo(() => {
+    const activeProducts = (products || []).filter(
+      (p) => p && p.isActive !== false && p.title
+    );
+
+    return (cat: CategoryConfig): NavColumn[] => {
+      const catSlug = cat.slug || slugify(cat.name);
+      const catHref =
+        cat.kind === 'material'
+          ? `/materials/${encodeURIComponent(catSlug)}`
+          : `/products/${encodeURIComponent(catSlug)}`;
+
+      const catProducts = activeProducts.filter(
+        (p) => (p.category || '').trim().toLowerCase() === cat.name.trim().toLowerCase()
+      );
+
+      // Gather ordered unique subcategory names: explicit CMS subcategories first, then product subcategories
+      const subOrder: string[] = [];
+      (cat.subcategories || []).forEach((s) => {
+        const trimmed = s.trim();
+        if (trimmed && !subOrder.some((x) => x.toLowerCase() === trimmed.toLowerCase())) {
+          subOrder.push(trimmed);
+        }
+      });
+      catProducts.forEach((p) => {
+        const sub = (p.subcategory || '').trim();
+        if (sub && !subOrder.some((x) => x.toLowerCase() === sub.toLowerCase())) {
+          subOrder.push(sub);
+        }
+      });
+
+      const toProductNavLink = (p: Product): NavLink => ({
+        label: p.title,
+        badge: p.isNew ? ('new' as const) : null,
+        target: {
+          type: p.kind === 'material' || cat.kind === 'material' ? 'material' : 'product',
+          id: p.slug || p.id,
+        },
+      });
+
+      const groups: NavGroup[] = [];
+      const assignedProductIds = new Set<string>();
+
+      subOrder.forEach((subName) => {
+        const matching = catProducts.filter((p) => {
+          const matches = (p.subcategory || '').trim().toLowerCase() === subName.toLowerCase();
+          if (matches) assignedProductIds.add(p.id || p.slug);
+          return matches;
+        });
+        groups.push({
+          heading: subName,
+          headingHref: `${catHref}#${slugify(subName)}`,
+          links: matching.map(toProductNavLink),
+        });
+      });
+
+      // Fallback bucket for products in this category without a subcategory assigned
+      const uncategorized = catProducts.filter(
+        (p) => !assignedProductIds.has(p.id || p.slug)
+      );
+      if (uncategorized.length > 0) {
+        groups.push({
+          heading: subOrder.length > 0 ? 'Other Products' : cat.name,
+          headingHref: catHref,
+          links: uncategorized.map(toProductNavLink),
+        });
+      }
+
+      // Legacy manual menuGroups fallback only when neither subcategories nor products exist yet
+      if (groups.length === 0 && Array.isArray(cat.menuGroups) && cat.menuGroups.length > 0) {
+        (cat.menuGroups || [])
+          .slice()
+          .sort((a, b) => (a.order ?? 99) - (b.order ?? 99))
+          .forEach((g) => {
+            groups.push({
+              heading: g.title,
+              links: g.items.map((item) => {
+                const matched = activeProducts.find(
+                  (p) => p.slug === item.productSlug || p.id === item.productSlug
+                );
+                const targetType: NavLink['target']['type'] = item.url
+                  ? 'url'
+                  : matched?.kind === 'material'
+                  ? 'material'
+                  : 'product';
+                return {
+                  label: item.label,
+                  badge: item.isNew ? ('new' as const) : null,
+                  target: {
+                    type: targetType,
+                    id: item.productSlug,
+                    url: item.url,
+                  },
+                };
+              }),
+            });
+          });
+      }
+
+      if (groups.length === 0) return [];
+
+      // Place groups into explicit CMS columns (1-4) or auto-distribute evenly across up to 4 columns
+      const buckets: NavGroup[][] = [[], [], [], []];
+      const subCols = cat.subcategoryColumns || {};
+      const defaultColCount = Math.min(4, Math.max(1, groups.length >= 4 ? 3 : groups.length));
+
+      groups.forEach((g, gIdx) => {
+        const explicitCol = subCols[g.heading];
+        const colIdx =
+          explicitCol && explicitCol >= 1 && explicitCol <= 4
+            ? explicitCol - 1
+            : gIdx % defaultColCount;
+        buckets[colIdx].push(g);
+      });
+
+      return buckets
+        .filter((colGroups) => colGroups.length > 0)
+        .map((colGroups) => ({ groups: colGroups }));
+    };
+  }, [products]);
+
   // Use CMS navigation collection when populated; fallback gracefully to CMS categories + headerRightLinks
   const activeNavItems = useMemo<NavItem[]>(() => {
     const cmsNav = (navigation || [])
       .filter((n) => n && n.isActive !== false && n.label)
       .sort((a, b) => (a.order ?? 99) - (b.order ?? 99));
 
-    if (cmsNav.length > 0) return cmsNav;
+    if (cmsNav.length > 0) {
+      // Enrich CMS nav items that reference a Category when their columns are empty
+      return cmsNav.map((item) => {
+        const hasConfiguredColumns = (item.columns || []).some((c) => (c.groups?.length || 0) > 0);
+        if (hasConfiguredColumns || item.menuType === 'dropdown') return item;
+        const matchedCat = (categories || []).find(
+          (c) =>
+            c.name.toLowerCase() === item.label.trim().toLowerCase() ||
+            item.href?.endsWith(`/${c.slug || slugify(c.name)}`)
+        );
+        if (!matchedCat) return item;
+        const autoCols = buildCategoryColumns(matchedCat);
+        if (autoCols.length === 0) return item;
+        return {
+          ...item,
+          menuType: 'mega' as const,
+          columns: autoCols,
+        };
+      });
+    }
 
     const generated: NavItem[] = [
       {
@@ -86,42 +227,7 @@ export function HeaderShell({
           cat.kind === 'material'
             ? `/materials/${encodeURIComponent(catSlug)}`
             : `/products/${encodeURIComponent(catSlug)}`;
-        const groups = (cat.menuGroups || [])
-          .slice()
-          .sort((a, b) => (a.order ?? 99) - (b.order ?? 99))
-          .map((g) => ({
-            heading: g.title,
-            links: g.items.map((item) => {
-              const matched = products.find(
-                (p) => p.slug === item.productSlug || p.id === item.productSlug
-              );
-              const targetType: NavLink['target']['type'] = item.url
-                ? 'url'
-                : matched?.kind === 'material'
-                ? 'material'
-                : 'product';
-              return {
-                label: item.label,
-                badge: item.isNew ? ('new' as const) : null,
-                target: {
-                  type: targetType,
-                  id: item.productSlug,
-                  url: item.url,
-                },
-              };
-            }),
-          }));
-
-        // Distribute legacy category groups across up to 4 columns
-        const columns: { groups: typeof groups }[] = [];
-        if (groups.length > 0) {
-          for (let i = 0; i < Math.min(4, groups.length); i++) {
-            columns.push({ groups: [] });
-          }
-          groups.forEach((g, gIdx) => {
-            columns[gIdx % columns.length].groups.push(g);
-          });
-        }
+        const columns = buildCategoryColumns(cat);
 
         generated.push({
           id: `cat-${cat.id || catSlug}`,
@@ -150,7 +256,7 @@ export function HeaderShell({
       });
 
     return generated;
-  }, [navigation, categories, products, settings.headerRightLinks]);
+  }, [navigation, categories, buildCategoryColumns, settings.headerRightLinks]);
 
   const leftItems = useMemo(
     () => activeNavItems.filter((n) => n.position !== 'right'),
@@ -203,7 +309,7 @@ export function HeaderShell({
     <>
       {/* 1. White Logo Strip (~82px height) */}
       <div className="bg-[var(--header-strip)] text-[var(--bg-panel)] border-b border-slate-200">
-        <div className="max-w-[1456px] mx-auto px-4 sm:px-8 min-h-[82px] py-2 flex items-center justify-between gap-4">
+        <div className="w-full px-4 sm:px-8 lg:px-10 min-h-[82px] py-2 flex items-center justify-between gap-4">
           <Link href="/" className="flex items-center gap-3 shrink-0">
             {settings.logoUrl && !isPlaceholderValue(settings.logoUrl) ? (
               <img
@@ -254,7 +360,7 @@ export function HeaderShell({
         className="sticky top-0 z-40 bg-[var(--bg-nav)] border-b-[3px] border-[var(--accent)] shadow-md"
         onMouseLeave={() => setHoveredNavId(null)}
       >
-        <div className="max-w-[1456px] mx-auto px-4 sm:px-8">
+        <div className="w-full px-4 sm:px-8 lg:px-10">
           <div className="hidden min-[900px]:flex items-center justify-between text-xs font-semibold min-h-[42px]">
             {/* Left items (with compact square logo icon when sticky scrolled) */}
             <div className="flex items-center flex-wrap">
@@ -386,52 +492,76 @@ export function HeaderShell({
           </div>
         </div>
 
-        {/* Full-Width 4-Column Mega Menu Panel */}
+        {/* Full-Width Mega Menu Panel */}
         {hoveredItem &&
           hoveredItem.menuType === 'mega' &&
-          (hoveredItem.columns?.length || 0) > 0 && (
-            <div className="hidden min-[900px]:block absolute left-0 right-0 top-full bg-[var(--bg-raised)] border-t border-black/20 border-b-[3px] border-b-[var(--accent)] shadow-2xl z-50">
-              <div className="max-w-[1456px] mx-auto px-4 sm:px-8 py-[17px]">
-                <div className="grid grid-cols-4 gap-6">
-                  {[0, 1, 2, 3].map((colIdx) => {
-                    const col = hoveredItem.columns?.[colIdx];
-                    if (!col || !col.groups?.length) {
-                      return <div key={colIdx} />;
-                    }
-                    return (
-                      <div key={colIdx} className="space-y-4">
+          (hoveredItem.columns?.length || 0) > 0 && (() => {
+            const visibleCols = (hoveredItem.columns || []).filter(
+              (c) => (c.groups?.length || 0) > 0
+            );
+            if (visibleCols.length === 0) return null;
+            const gridColsClass =
+              visibleCols.length === 1
+                ? 'grid-cols-1 max-w-sm'
+                : visibleCols.length === 2
+                ? 'grid-cols-2 max-w-3xl'
+                : visibleCols.length === 3
+                ? 'grid-cols-3'
+                : 'grid-cols-4';
+            return (
+              <div className="hidden min-[900px]:block absolute left-0 right-0 top-full bg-[var(--bg-raised)] border-t border-black/20 border-b-[3px] border-b-[var(--accent)] shadow-2xl z-50">
+                <div className="w-full px-4 sm:px-8 lg:px-10 py-[17px]">
+                  <div className={`grid ${gridColsClass} gap-8`}>
+                    {visibleCols.map((col, colIdx) => (
+                      <div key={colIdx} className="space-y-5">
                         {col.groups.map((group) => (
                           <div key={group.heading}>
-                            <div className="text-sm font-semibold text-white pb-1.5 mb-1 border-b border-white/20">
-                              {group.heading}
-                            </div>
-                            <ul className="divide-y divide-white/10">
-                              {group.links.map((lnk, lIdx) => (
-                                <li key={`${lnk.label}-${lIdx}`}>
-                                  <Link
-                                    href={resolveLinkHref(lnk)}
-                                    onClick={() => setHoveredNavId(null)}
-                                    className="flex items-center justify-between gap-2 px-2 py-1.5 text-xs font-normal text-[var(--text-soft)] hover:bg-white hover:text-[var(--bg-nav)] transition-colors"
-                                  >
-                                    <span>{lnk.label}</span>
-                                    {lnk.badge === 'new' && (
-                                      <span className="px-[4.7px] py-[3.5px] text-[10px] font-bold uppercase bg-[var(--success)] text-white rounded-[2px] leading-none shrink-0">
-                                        NEW
-                                      </span>
-                                    )}
-                                  </Link>
-                                </li>
-                              ))}
-                            </ul>
+                            {group.headingHref ? (
+                              <Link
+                                href={group.headingHref}
+                                onClick={() => setHoveredNavId(null)}
+                                className="block text-sm font-bold text-white pb-1.5 mb-1 border-b border-white/20 hover:text-[var(--accent)] transition-colors"
+                              >
+                                {group.heading}
+                              </Link>
+                            ) : (
+                              <div className="text-sm font-bold text-white pb-1.5 mb-1 border-b border-white/20">
+                                {group.heading}
+                              </div>
+                            )}
+                            {group.links.length > 0 ? (
+                              <ul className="divide-y divide-white/10">
+                                {group.links.map((lnk, lIdx) => (
+                                  <li key={`${lnk.label}-${lIdx}`}>
+                                    <Link
+                                      href={resolveLinkHref(lnk)}
+                                      onClick={() => setHoveredNavId(null)}
+                                      className="flex items-center justify-between gap-2 px-2 py-1.5 text-xs font-normal text-[var(--text-soft)] hover:bg-white hover:text-[var(--bg-nav)] transition-colors"
+                                    >
+                                      <span>{lnk.label}</span>
+                                      {lnk.badge === 'new' && (
+                                        <span className="px-[4.7px] py-[3.5px] text-[10px] font-bold uppercase bg-[var(--success)] text-white rounded-[2px] leading-none shrink-0">
+                                          NEW
+                                        </span>
+                                      )}
+                                    </Link>
+                                  </li>
+                                ))}
+                              </ul>
+                            ) : (
+                              <div className="px-2 py-1.5 text-[11px] text-white/45 italic">
+                                Products coming soon
+                              </div>
+                            )}
                           </div>
                         ))}
                       </div>
-                    );
-                  })}
+                    ))}
+                  </div>
                 </div>
               </div>
-            </div>
-          )}
+            );
+          })()}
 
         {/* Mobile (<900px) Accordion Drawer */}
         {mobileOpen && (
@@ -528,7 +658,7 @@ export function HeaderShell({
       {/* 4. Accent Breadcrumb Bar on inner pages */}
       {autoBreadcrumbs.length > 0 && (
         <div className="bg-[var(--accent)] text-white">
-          <div className="max-w-[1456px] mx-auto px-4 sm:px-8 min-h-[37px] py-1.5 text-xs font-semibold flex flex-wrap items-center gap-1.5">
+          <div className="w-full px-4 sm:px-8 lg:px-10 min-h-[37px] py-1.5 text-xs font-semibold flex flex-wrap items-center gap-1.5">
             {autoBreadcrumbs.map((crumb, idx) => (
               <React.Fragment key={`${crumb.label}-${idx}`}>
                 {idx > 0 && <span className="opacity-85">&raquo;</span>}

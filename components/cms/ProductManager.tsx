@@ -805,14 +805,21 @@ export function ProductManager({
                         </div>
                       </td>
 
-                      {/* Category */}
+                      {/* Category & Subcategory */}
                       <td className="py-3.5 px-4">
-                        <Badge
-                          variant="default"
-                          className="font-bold"
-                        >
-                          {product.category}
-                        </Badge>
+                        <div className="flex flex-col items-start gap-1">
+                          <Badge
+                            variant="default"
+                            className="font-bold"
+                          >
+                            {product.category}
+                          </Badge>
+                          {product.subcategory && (
+                            <span className="text-[10px] font-semibold text-slate-500 px-1.5 py-0.5 rounded bg-slate-100 border border-slate-200">
+                              {product.subcategory}
+                            </span>
+                          )}
+                        </div>
                       </td>
 
                       {/* Price */}

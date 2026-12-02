@@ -217,7 +217,8 @@ export interface CategoryConfig {
   metaTitle?: string;
   metaDescription?: string;
   isBestSeller?: boolean;
-  subcategories?: string[]; // Kept optional for backwards compatibility
+  subcategories?: string[];
+  subcategoryColumns?: Record<string, number>; // Subcategory -> 1..4 mega menu column
   subcategoryImages?: Record<string, string>;
   navOrder?: number;
   showInNav?: boolean;
@@ -239,7 +240,12 @@ export interface NavLink {
 
 export interface NavGroup {
   heading: string;
+  headingHref?: string;
   links: NavLink[];
+}
+
+export interface NavColumn {
+  groups: NavGroup[];
 }
 
 export interface NavItem {
@@ -251,7 +257,7 @@ export interface NavItem {
   isActive: boolean;
   menuType: 'none' | 'dropdown' | 'mega';
   dropdownLinks?: NavLink[];
-  columns?: { groups: NavGroup[] }[];
+  columns?: NavColumn[];
 }
 
 export interface FaqItem {

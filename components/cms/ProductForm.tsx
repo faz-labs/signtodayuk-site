@@ -145,6 +145,7 @@ export function ProductForm({
   const [nextDayIncreasePercent, setNextDayIncreasePercent] = useState<string>('0');
   const [discountedPrice, setDiscountedPrice] = useState<string>('');
   const [category, setCategory] = useState<string>(categories[0]?.name || '');
+  const [subcategory, setSubcategory] = useState<string>('');
   const [isSameDayAvailable, setIsSameDayAvailable] = useState(true);
   const [isActive, setIsActive] = useState(true);
   const [hidePriceTable, setHidePriceTable] = useState(false);
@@ -274,6 +275,7 @@ export function ProductForm({
         initialProduct.discountedPrice ? initialProduct.discountedPrice.toString() : ''
       );
       setCategory(initialProduct.category || categories[0]?.name || '');
+      setSubcategory(initialProduct.subcategory || '');
       setIsSameDayAvailable(initialProduct.isSameDayAvailable);
       setIsActive(initialProduct.isActive !== false);
       setHidePriceTable(Boolean(initialProduct.hidePriceTable));
@@ -401,6 +403,7 @@ export function ProductForm({
       setImageUrl('');
       setDiscountedPrice('');
       setCategory(categories[0]?.name || '');
+      setSubcategory('');
       setIsSameDayAvailable(true);
       setIsActive(true);
       setHidePriceTable(false);
@@ -1124,6 +1127,7 @@ export function ProductForm({
         images: finalImages,
         price: Number(derivedBasePrice.toFixed(2)),
         category: category || categories[0]?.name || 'General',
+        subcategory: subcategory.trim() || undefined,
         isSameDayAvailable,
         minQuantity: derivedMinQty,
         maxQuantity: derivedMaxQty,
@@ -1415,26 +1419,74 @@ export function ProductForm({
               </div>
             </div>
 
-            {/* Category Selection */}
-            <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">
-                Category <span className="text-rose-500">*</span>
-              </label>
-              <select
-                value={category}
-                data-testid="product-category-select"
-                onChange={(e) => setCategory(e.target.value)}
-                className="w-full h-10 px-3 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-900 focus:outline-hidden focus:border-[#012169]"
-              >
-                {category && !categories.some((c) => c.name.toLowerCase() === category.toLowerCase()) && (
-                  <option value={category}>{category}</option>
-                )}
-                {categories.map((cat) => (
-                  <option key={cat.name} value={cat.name}>
-                    {cat.name}
-                  </option>
-                ))}
-              </select>
+            {/* Category & Subcategory Selection */}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">
+                  Category <span className="text-rose-500">*</span>
+                </label>
+                <select
+                  value={category}
+                  data-testid="product-category-select"
+                  onChange={(e) => {
+                    const nextCatName = e.target.value;
+                    setCategory(nextCatName);
+                    const nextCatObj = categories.find(
+                      (c) => c.name.toLowerCase() === nextCatName.toLowerCase()
+                    );
+                    const allowedSubs = nextCatObj?.subcategories || [];
+                    if (
+                      subcategory &&
+                      !allowedSubs.some((s) => s.toLowerCase() === subcategory.toLowerCase())
+                    ) {
+                      setSubcategory('');
+                    }
+                  }}
+                  className="w-full h-10 px-3 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-900 focus:outline-hidden focus:border-[#012169]"
+                >
+                  {category && !categories.some((c) => c.name.toLowerCase() === category.toLowerCase()) && (
+                    <option value={category}>{category}</option>
+                  )}
+                  {categories.map((cat) => (
+                    <option key={cat.name} value={cat.name}>
+                      {cat.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">
+                  Subcategory <span className="text-[11px] font-normal text-slate-400">(Hover Menu Group)</span>
+                </label>
+                {(() => {
+                  const selectedCatObj = categories.find(
+                    (c) => c.name.toLowerCase() === category.toLowerCase()
+                  );
+                  const subList = (selectedCatObj?.subcategories || []).filter(Boolean);
+                  const hasCustomValue =
+                    Boolean(subcategory) &&
+                    !subList.some((s) => s.toLowerCase() === subcategory.toLowerCase());
+                  return (
+                    <select
+                      value={subcategory}
+                      data-testid="product-subcategory-select"
+                      onChange={(e) => setSubcategory(e.target.value)}
+                      className="w-full h-10 px-3 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-900 focus:outline-hidden focus:border-[#012169]"
+                    >
+                      <option value="">
+                        {subList.length > 0 ? '— Select Subcategory —' : '— None (manage in Categories) —'}
+                      </option>
+                      {hasCustomValue && <option value={subcategory}>{subcategory}</option>}
+                      {subList.map((sub) => (
+                        <option key={sub} value={sub}>
+                          {sub}
+                        </option>
+                      ))}
+                    </select>
+                  );
+                })()}
+              </div>
             </div>
 
             {/* Turnaround Speeds & Surcharge Rules */}

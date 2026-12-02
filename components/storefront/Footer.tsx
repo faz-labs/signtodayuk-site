@@ -22,7 +22,7 @@ export function Footer({ settings }: FooterProps) {
 
   return (
     <footer className="bg-[var(--bg-nav)] text-[var(--text-soft)] border-t-[3px] border-[var(--accent)] mt-8">
-      <div className="max-w-[1456px] mx-auto px-4 sm:px-8 py-8 space-y-6">
+      <div className="w-full px-4 sm:px-8 lg:px-10 py-8 space-y-6">
         {/* Row 1: Footer Columns (Blog omitted per owner decision) */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
           {/* Column 1: About Our Service */}

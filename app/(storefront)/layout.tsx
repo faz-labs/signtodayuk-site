@@ -53,8 +53,8 @@ export default async function StorefrontLayout({
             settings={resolvedSettings}
           />
 
-          {/* Full-width container (~1456px max, 32px desktop gutters / 16px mobile gutters) */}
-          <div className="flex-1 w-full max-w-[1456px] mx-auto px-4 sm:px-8 py-5">
+          {/* Full-width edge-to-edge layout container */}
+          <div className="flex-1 w-full px-4 sm:px-8 lg:px-10 py-5">
             <main className="w-full min-w-0">{children}</main>
           </div>
 

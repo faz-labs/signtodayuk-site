@@ -118,12 +118,24 @@ export function getLocalCategories(): CategoryConfig[] {
             id: c.id,
             name: c.name || '',
             slug: c.slug || slugify(c.name || ''),
+            kind: c.kind === 'material' ? ('material' as const) : ('product' as const),
+            parentId: c.parentId || '',
+            breadcrumbLabel: c.breadcrumbLabel || '',
+            introHtml: c.introHtml || '',
+            order: typeof c.order === 'number' ? c.order : 99,
             description: c.description || '',
             imageUrl: c.imageUrl || '',
             metaTitle: c.metaTitle || '',
             metaDescription: c.metaDescription || '',
             subcategories: Array.isArray(c.subcategories) ? c.subcategories : [],
-            subcategoryImages: c.subcategoryImages && typeof c.subcategoryImages === 'object' ? c.subcategoryImages : {},
+            subcategoryColumns:
+              c.subcategoryColumns && typeof c.subcategoryColumns === 'object'
+                ? c.subcategoryColumns
+                : {},
+            subcategoryImages:
+              c.subcategoryImages && typeof c.subcategoryImages === 'object'
+                ? c.subcategoryImages
+                : {},
             isBestSeller: Boolean(c.isBestSeller),
             navOrder: typeof c.navOrder === 'number' ? c.navOrder : 99,
             showInNav: c.showInNav !== undefined ? Boolean(c.showInNav) : true,
@@ -839,10 +851,24 @@ export async function getCategories(): Promise<CategoryConfig[]> {
           id: d.id,
           name,
           slug: data.slug || slugify(name),
+          kind: data.kind === 'material' ? 'material' : 'product',
+          parentId: data.parentId || '',
+          breadcrumbLabel: data.breadcrumbLabel || '',
+          introHtml: data.introHtml || '',
+          order: typeof data.order === 'number' ? data.order : 99,
           description: data.description || '',
           imageUrl: data.imageUrl || '',
           metaTitle: data.metaTitle || '',
           metaDescription: data.metaDescription || '',
+          subcategories: Array.isArray(data.subcategories) ? data.subcategories : [],
+          subcategoryColumns:
+            data.subcategoryColumns && typeof data.subcategoryColumns === 'object'
+              ? data.subcategoryColumns
+              : {},
+          subcategoryImages:
+            data.subcategoryImages && typeof data.subcategoryImages === 'object'
+              ? data.subcategoryImages
+              : {},
           isBestSeller: Boolean(data.isBestSeller),
           navOrder: typeof data.navOrder === 'number' ? data.navOrder : 99,
           showInNav: data.showInNav !== undefined ? Boolean(data.showInNav) : true,
@@ -862,28 +888,26 @@ export async function getCategories(): Promise<CategoryConfig[]> {
   return local.filter((c) => c && c.name && !deletedSet.has(c.name.toLowerCase().trim()));
 }
 
-export async function createCategory(cat: {
-  name: string;
-  slug?: string;
-  description?: string;
-  imageUrl?: string;
-  metaTitle?: string;
-  metaDescription?: string;
-  isBestSeller?: boolean;
-  navOrder?: number;
-  showInNav?: boolean;
-  navSide?: 'left' | 'right';
-  menuGroups?: CategoryConfig['menuGroups'];
-}): Promise<CategoryConfig> {
+export async function createCategory(cat: CategoryConfig): Promise<CategoryConfig> {
   const normName = cat.name.toLowerCase().trim();
   const slug = cat.slug?.trim() || slugify(cat.name);
   const newCat: CategoryConfig = {
     name: cat.name.trim(),
     slug,
+    kind: cat.kind === 'material' ? 'material' : 'product',
+    parentId: cat.parentId || undefined,
+    breadcrumbLabel: cat.breadcrumbLabel || undefined,
+    introHtml: cat.introHtml || undefined,
+    order: typeof cat.order === 'number' ? cat.order : 99,
     description: cat.description?.trim() || '',
     imageUrl: cat.imageUrl || '',
     metaTitle: cat.metaTitle?.trim() || '',
     metaDescription: cat.metaDescription?.trim() || '',
+    subcategories: Array.isArray(cat.subcategories) ? cat.subcategories : [],
+    subcategoryColumns:
+      cat.subcategoryColumns && typeof cat.subcategoryColumns === 'object'
+        ? cat.subcategoryColumns
+        : {},
     isBestSeller: Boolean(cat.isBestSeller),
     navOrder: typeof cat.navOrder === 'number' ? cat.navOrder : 99,
     showInNav: cat.showInNav !== undefined ? Boolean(cat.showInNav) : true,
