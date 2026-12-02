@@ -9,6 +9,10 @@ if (typeof window !== 'undefined') {
 function stripQuotesAndComma(raw?: string): string | undefined {
   if (!raw) return undefined;
   let trimmed = raw.trim();
+  // Strip accidental trailing inline .env comments (e.g. `sign-today-website   # comment`)
+  if (!trimmed.startsWith('{')) {
+    trimmed = trimmed.replace(/\s+#[^\r\n]*$/, '').trim();
+  }
   if (trimmed.endsWith(',')) {
     trimmed = trimmed.slice(0, -1).trim();
   }

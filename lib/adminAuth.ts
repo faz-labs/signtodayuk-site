@@ -142,6 +142,7 @@ export async function verifyAdminCredentials(
       };
     } catch (err: any) {
       const msg = String(err?.message || '');
+      const code = String(err?.code || '');
       if (msg.includes('Firebase Admin')) {
         console.warn('Admin token verification unavailable:', msg);
         return {
@@ -150,11 +151,19 @@ export async function verifyAdminCredentials(
           error: `Server auth error: ${msg}`,
         };
       }
+      const adminProj = process.env.FIREBASE_ADMIN_PROJECT_ID?.trim() || '';
+      const publicProj = process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID?.trim() || '';
+      const mismatchNote =
+        adminProj && publicProj && adminProj !== publicProj
+          ? ` [Project mismatch: server="${adminProj}", client="${publicProj}"]`
+          : '';
+      const safeReason = msg.split('\n')[0].slice(0, 180);
       return {
         authenticated: false,
         identity: 'anonymous',
-        error:
-          'Unauthorized: Invalid or expired admin token. Sign out and sign back in, or check FIREBASE_ADMIN_PROJECT_ID matches NEXT_PUBLIC_FIREBASE_PROJECT_ID.',
+        error: `Unauthorized: Invalid or expired admin token${mismatchNote}${
+          safeReason ? ` (${code ? `${code}: ` : ''}${safeReason})` : ''
+        }`,
       };
     }
   }

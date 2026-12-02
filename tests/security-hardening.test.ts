@@ -459,4 +459,32 @@ describe('Security Hardening Verification', () => {
     assert.equal(r3.status, 401);
     assert.equal(r4.status, 401);
   });
+
+  test('13. verifyAdminCredentials surfaces safe projectMismatch / verifyIdToken reason on 401', async () => {
+    const origAdminProj = process.env.FIREBASE_ADMIN_PROJECT_ID;
+    const origPublicProj = process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID;
+    const origEmail = process.env.FIREBASE_ADMIN_CLIENT_EMAIL;
+    const origKey = process.env.FIREBASE_ADMIN_PRIVATE_KEY;
+    try {
+      process.env.FIREBASE_ADMIN_PROJECT_ID = 'old-project-id';
+      process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID = 'sign-today-website';
+      process.env.FIREBASE_ADMIN_CLIENT_EMAIL = 'svc@old-project-id.iam.gserviceaccount.com';
+      process.env.FIREBASE_ADMIN_PRIVATE_KEY =
+        '-----BEGIN PRIVATE KEY-----\nMIIEvQIBADANBgkqhkiG9w0BAQ==\n-----END PRIVATE KEY-----';
+
+      const res = await verifyAdminCredentials('fake-token', '', async () => {
+        const err: any = new Error('Firebase ID token has incorrect "aud" (audience) claim.');
+        err.code = 'auth/argument-error';
+        throw err;
+      });
+      assert.equal(res.authenticated, false);
+      assert.match(res.error || '', /Project mismatch/);
+      assert.match(res.error || '', /auth\/argument-error/);
+    } finally {
+      process.env.FIREBASE_ADMIN_PROJECT_ID = origAdminProj;
+      process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID = origPublicProj;
+      process.env.FIREBASE_ADMIN_CLIENT_EMAIL = origEmail;
+      process.env.FIREBASE_ADMIN_PRIVATE_KEY = origKey;
+    }
+  });
 });
