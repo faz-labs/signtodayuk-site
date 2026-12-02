@@ -28,6 +28,15 @@ function pickAlternatives(product: Product, allProducts: Product[]): Product[] {
   );
 }
 
+function pickReplacementGraphics(product: Product, allProducts: Product[]): Product[] {
+  return allProducts.filter(
+    (p) =>
+      p.isActive !== false &&
+      p.replacementFor &&
+      (p.replacementFor === product.id || p.replacementFor === product.slug)
+  );
+}
+
 export async function generateMetadata({
   params,
 }: {
@@ -38,10 +47,18 @@ export async function generateMetadata({
   if (!product) {
     return { title: 'Product Not Found' };
   }
+  const title = product.seo?.metaTitle || product.title;
+  const description =
+    product.seo?.metaDescription ||
+    product.tagline ||
+    product.strapline ||
+    product.description ||
+    `${product.title} — Sign Today`;
+  const ogImg = product.seo?.ogImage || product.tileImageUrl || product.imageUrl;
   return {
-    title: product.title,
-    description:
-      product.tagline || product.strapline || product.description || `${product.title} — Sign Today`,
+    title,
+    description,
+    ...(ogImg ? { openGraph: { images: [{ url: ogImg }] } } : {}),
   };
 }
 
@@ -60,11 +77,45 @@ export default async function ProductDetailPage({
     notFound();
   }
 
+  const isQuoteOnly = Boolean(product.hidePrice || product.hidePriceTable);
+  const activePrices = (product.variants || [])
+    .filter((v) => v.isActive !== false && typeof v.priceGbp === 'number' && v.priceGbp > 0)
+    .map((v) => v.priceGbp);
+  const lowPrice =
+    activePrices.length > 0
+      ? Math.min(...activePrices)
+      : product.pricePerSqm || product.price || 0;
+
+  const jsonLd: Record<string, unknown> = {
+    '@context': 'https://schema.org',
+    '@type': 'Product',
+    name: product.title,
+    description: product.description || product.tagline || '',
+    ...(product.imageUrl ? { image: product.imageUrl } : {}),
+    ...(!isQuoteOnly && lowPrice > 0
+      ? {
+          offers: {
+            '@type': 'Offer',
+            priceCurrency: 'GBP',
+            price: lowPrice.toFixed(2),
+          },
+        }
+      : {}),
+  };
+
   return (
-    <ProductDetailClient
-      product={product}
-      relatedProducts={pickRelated(product, allProducts)}
-      alternativeProducts={pickAlternatives(product, allProducts)}
-    />
+    <>
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
+      />
+      <ProductDetailClient
+        product={product}
+        relatedProducts={pickRelated(product, allProducts)}
+        alternativeProducts={pickAlternatives(product, allProducts)}
+        replacementProducts={pickReplacementGraphics(product, allProducts)}
+        allProducts={allProducts}
+      />
+    </>
   );
 }

@@ -67,6 +67,11 @@ service cloud.firestore {
       allow write: if isAdmin();
     }
 
+    match /finish_library/{finishId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
     // Inquiries: all storefront forms route through server API (/api/inquiries, /api/contact,
     // /api/upload-order) using Admin SDK, so direct browser creation is disabled.
     match /inquiries/{inquiryId} {

@@ -32,10 +32,24 @@ export interface PerSqmFinish {
   description?: string;
   diagramUrl?: string;
   imageUrl?: string;
-  surchargeType?: 'none' | 'per_sqm' | 'per_item' | 'percent';
+  surchargeType?: 'none' | 'per_sqm' | 'per_item' | 'percent' | 'ask';
   surchargeValue?: number;
   surchargeGbp?: number;
   surchargePerSqm?: number;
+  isDefault?: boolean;
+  order?: number;
+}
+
+export interface FinishLibraryItem {
+  id?: string;
+  name: string;
+  description?: string;
+  diagramUrl?: string;
+  surchargeType: 'none' | 'per_sqm' | 'per_item' | 'ask';
+  surchargeValue?: number;
+  order?: number;
+  createdAt?: number;
+  updatedAt?: number;
 }
 
 export interface ProductOptionValue {
@@ -50,14 +64,23 @@ export interface ProductOptionGroup {
 }
 
 export interface ProductGalleryItem {
+  id?: string;
   url: string;
   caption?: string;
   variantId?: string;
 }
 
+export type ProductSectionType = 'richText' | 'bullets' | 'numbered' | 'imageTable' | 'linkList';
+
 export interface ProductContentSection {
+  id?: string;
   title: string;
+  type?: ProductSectionType;
   html: string;
+  items?: string[];
+  imageUrl?: string;
+  table?: string[][];
+  productIds?: string[];
   order: number;
 }
 
@@ -70,12 +93,15 @@ export interface ProductVariantItem {
   tiers?: QuantityTier[];
   sizeLabel?: string;
   sku?: string;
+  imageId?: string;
+  order?: number;
   isActive?: boolean;
 }
 
 export interface ProductSpecTable {
   rows: string[];
   values: Record<string, string[]>;
+  hiddenVariantIds?: string[];
 }
 
 export interface ArtworkTemplateRow {
@@ -125,6 +151,8 @@ export interface Product {
   minChargeSqm?: number;
   maxWidthMm?: number;
   maxHeightMm?: number;
+  showPriceMatrix?: boolean;
+  matrixSizes?: number[];
   finishes?: PerSqmFinish[];
   optionGroups?: ProductOptionGroup[];
   variants?: ProductVariantItem[];
@@ -132,6 +160,12 @@ export interface Product {
   fromPriceSuffix?: string;
   isNew?: boolean;
   isFeatured?: boolean;
+  replacementFor?: string;
+  seo?: {
+    metaTitle?: string;
+    metaDescription?: string;
+    ogImage?: string;
+  };
   overviewBullets?: string[];
   whatYouGet?: string[];
   specTable?: ProductSpecTable;

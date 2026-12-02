@@ -7,7 +7,52 @@ export {
 } from './pricingEngine';
 
 import { Product, ProductVariantItem } from './types';
-import { generateDynamicPriceMatrix } from './pricingEngine';
+import { calculatePerSqmPrice, convertToMm, generateDynamicPriceMatrix } from './pricingEngine';
+
+export interface MaterialMatrixGrid {
+  unit: 'm' | 'ft';
+  sizes: number[];
+  cells: Record<string, number>;
+}
+
+/**
+ * Generates a W × H price matrix directly from a material's per-m² rate.
+ * Defaults to 1..5 m or 3..15 ft (step 3) matching Venture Banners.
+ */
+export function generateMaterialPriceMatrix(params: {
+  pricePerSqm: number;
+  unit?: 'm' | 'ft';
+  sizes?: number[];
+  minChargeGbp?: number;
+  minChargeSqm?: number;
+}): MaterialMatrixGrid {
+  const unit = params.unit === 'ft' ? 'ft' : 'm';
+  const defaultSizes = unit === 'ft' ? [3, 6, 9, 12, 15] : [1, 2, 3, 4, 5];
+  const sizes =
+    Array.isArray(params.sizes) && params.sizes.length > 0
+      ? unit === 'ft'
+        ? params.sizes.map((m) => Math.max(1, Math.round(m * 3)))
+        : params.sizes
+      : defaultSizes;
+
+  const cells: Record<string, number> = {};
+  for (const w of sizes) {
+    for (const h of sizes) {
+      const wMm = convertToMm(w, unit);
+      const hMm = convertToMm(h, unit);
+      const res = calculatePerSqmPrice({
+        widthMm: wMm,
+        heightMm: hMm,
+        qty: 1,
+        pricePerSqm: params.pricePerSqm,
+        minCharge: params.minChargeGbp,
+        minChargeSqm: params.minChargeSqm,
+      });
+      cells[`${w}x${h}`] = res.totalGbp;
+    }
+  }
+  return { unit, sizes, cells };
+}
 
 /**
  * Recomputes a hardware product's total quote price server-side from its

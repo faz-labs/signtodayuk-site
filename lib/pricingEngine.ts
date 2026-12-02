@@ -1073,7 +1073,7 @@ export interface PerSqmCalculationInput {
   finish?: {
     id?: string;
     name?: string;
-    surchargeType?: 'none' | 'per_sqm' | 'per_item' | 'percent';
+    surchargeType?: 'none' | 'per_sqm' | 'per_item' | 'percent' | 'ask';
     surchargeValue?: number;
     surchargeGbp?: number;
     surchargePerSqm?: number;
@@ -1094,6 +1094,7 @@ export interface PerSqmCalculationResult {
   minChargeApplied: boolean;
   exceedsLimit: boolean;
   limitMessage?: string;
+  priceToConfirm?: boolean;
   totalGbp: number;
 }
 
@@ -1110,6 +1111,7 @@ export function calculatePerSqmPrice(input: PerSqmCalculationInput): PerSqmCalcu
   const minChargeSqm = Math.max(0, Number(input.minChargeSqm) || 0);
   const maxWidthMm = Number(input.maxWidthMm) || 0;
   const maxHeightMm = Number(input.maxHeightMm) || 0;
+  const isAskFinish = input.finish?.surchargeType === 'ask';
 
   if (!Number.isFinite(widthMm) || widthMm <= 0 || !Number.isFinite(heightMm) || heightMm <= 0) {
     return {
@@ -1121,6 +1123,7 @@ export function calculatePerSqmPrice(input: PerSqmCalculationInput): PerSqmCalcu
       unitPriceGbp: 0,
       minChargeApplied: false,
       exceedsLimit: false,
+      priceToConfirm: isAskFinish,
       totalGbp: 0,
     };
   }
@@ -1144,7 +1147,7 @@ export function calculatePerSqmPrice(input: PerSqmCalculationInput): PerSqmCalcu
   const sVal = Math.max(0, Number(input.finish?.surchargeValue) || 0);
   let finishSurchargePerUnit = 0;
 
-  if (sType && sType !== 'none' && sVal > 0) {
+  if (!isAskFinish && sType && sType !== 'none' && sVal > 0) {
     if (sType === 'per_sqm') {
       finishSurchargePerUnit = effectiveAreaPerUnit * sVal;
     } else if (sType === 'per_item') {
@@ -1152,7 +1155,7 @@ export function calculatePerSqmPrice(input: PerSqmCalculationInput): PerSqmCalcu
     } else if (sType === 'percent') {
       finishSurchargePerUnit = baseUnitPrice * (sVal / 100);
     }
-  } else if (!sType || sType !== 'none') {
+  } else if (!isAskFinish && (!sType || sType !== 'none')) {
     const finishFlat = Math.max(0, Number(input.finish?.surchargeGbp) || 0);
     const finishPerSqm = Math.max(0, Number(input.finish?.surchargePerSqm) || 0);
     finishSurchargePerUnit = finishFlat + effectiveAreaPerUnit * finishPerSqm;
@@ -1174,6 +1177,7 @@ export function calculatePerSqmPrice(input: PerSqmCalculationInput): PerSqmCalcu
     minChargeApplied,
     exceedsLimit,
     limitMessage,
+    priceToConfirm: isAskFinish,
     totalGbp,
   };
 }

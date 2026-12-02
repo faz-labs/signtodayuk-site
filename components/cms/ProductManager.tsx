@@ -985,6 +985,7 @@ export function ProductManager({
         onSubmit={handleFormSubmit}
         initialProduct={editingProduct}
         categories={categories}
+        allProducts={products}
       />
 
       {/* Bulk Product Import Modal (Process 1) */}

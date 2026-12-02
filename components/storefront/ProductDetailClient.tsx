@@ -13,9 +13,9 @@ import {
   cleanOptionDisplayName,
   convertToMm,
   DimensionUnit,
-  generateDynamicPriceMatrix,
   STANDARD_PAPER_SIZES_MM,
 } from '@/lib/pricingEngine';
+import { generateMaterialPriceMatrix } from '@/lib/pricing';
 import { useCallMe } from './CallMeContext';
 import { useStorefront } from './StorefrontContext';
 import { ProductTile } from './ProductTile';
@@ -25,6 +25,8 @@ interface ProductDetailClientProps {
   product: Product;
   relatedProducts?: Product[];
   alternativeProducts?: Product[];
+  replacementProducts?: Product[];
+  allProducts?: Product[];
   forceMaterialView?: boolean;
 }
 
@@ -32,6 +34,8 @@ export function ProductDetailClient({
   product,
   relatedProducts = [],
   alternativeProducts = [],
+  replacementProducts = [],
+  allProducts = [],
   forceMaterialView = false,
 }: ProductDetailClientProps) {
   const { openCallMe } = useCallMe();
@@ -72,7 +76,7 @@ export function ProductDetailClient({
     return init;
   });
 
-  // Variants filtered by active option pills (fallback to all variants if none match all filters)
+  // Variants filtered strictly by active option pills (shows impossible combinations accurately)
   const allVariants = useMemo<ProductVariantItem[]>(
     () => (Array.isArray(product.variants) ? product.variants.filter((v) => v.isActive !== false) : []),
     [product.variants]
@@ -80,15 +84,16 @@ export function ProductDetailClient({
 
   const filteredVariants = useMemo<ProductVariantItem[]>(() => {
     if (allVariants.length === 0 || optionGroups.length === 0) return allVariants;
-    const matched = allVariants.filter((v) => {
-      if (!v.optionValues) return true;
+    return allVariants.filter((v) => {
+      if (!v.optionValues) return false;
       return Object.entries(selectedPills).every(([grpId, optId]) => {
-        const val = v.optionValues?.[grpId];
-        return !val || val === optId;
+        return v.optionValues?.[grpId] === optId;
       });
     });
-    return matched.length > 0 ? matched : allVariants;
   }, [allVariants, optionGroups.length, selectedPills]);
+
+  const noOptionAvailable =
+    optionGroups.length > 0 && allVariants.length > 0 && filteredVariants.length === 0;
 
   const [selectedVariantKey, setSelectedVariantKey] = useState<string>('');
   const activeVariant = useMemo<ProductVariantItem | null>(() => {
@@ -101,21 +106,24 @@ export function ProductDetailClient({
 
   const hasVariants = filteredVariants.length > 0;
 
-  // Sync gallery image when selected variant changes
+  // Sync gallery image when selected variant changes (via gallery.variantId or variant.imageId)
   useEffect(() => {
     if (!activeVariant) return;
     const vid = activeVariant.id || activeVariant.name;
     const idx = galleryItems.findIndex(
-      (g) => g.variantId && (g.variantId === vid || g.variantId === activeVariant.name)
+      (g) =>
+        (g.variantId && (g.variantId === vid || g.variantId === activeVariant.name)) ||
+        (activeVariant.imageId &&
+          (g.id === activeVariant.imageId || g.url === activeVariant.imageId))
     );
     if (idx >= 0) {
       setActiveImageIdx(idx);
     }
   }, [activeVariant, galleryItems]);
 
-  // Turnaround + quantity state for hardware products
-  const [qty, setQty] = useState<number>(product.minQuantity || 1);
-  const [turnaround, setTurnaround] = useState<'standard' | 'nextDay' | 'sameDay'>('standard');
+  // Flat quantity state for hardware products (1-10 dropdown + 11+ box)
+  const [qty, setQty] = useState<number>(1);
+  const [isCustomQty, setIsCustomQty] = useState<boolean>(false);
 
   // Legacy customFields selection state
   const [selectedOptions, setSelectedOptions] = useState<Record<string, string>>(() => {
@@ -138,7 +146,16 @@ export function ProductDetailClient({
     () => (Array.isArray(product.finishes) ? product.finishes : []),
     [product.finishes]
   );
-  const [selectedFinishIdx, setSelectedFinishIdx] = useState<number>(0);
+  const defaultFinishIndex = useMemo(() => {
+    const idx = finishes.findIndex((f) => f.isDefault);
+    return idx >= 0 ? idx : 0;
+  }, [finishes]);
+  const [selectedFinishIdx, setSelectedFinishIdx] = useState<number>(defaultFinishIndex);
+  const [matrixUnit, setMatrixUnit] = useState<'m' | 'ft'>('m');
+
+  useEffect(() => {
+    setSelectedFinishIdx(defaultFinishIndex);
+  }, [defaultFinishIndex]);
 
   // Inline Request Quote modal/drawer state (submits directly to /api/inquiries with server price verification)
   const [showQuoteForm, setShowQuoteForm] = useState(false);
@@ -167,74 +184,40 @@ export function ProductDetailClient({
     return () => setBreadcrumbs(null);
   }, [product.title, product.category, isMaterial, setBreadcrumbs]);
 
-  // Hardware matrix/tier calculation
-  const matrixRows = useMemo(() => {
-    if (isMaterial) return [];
-    if (hasVariants && Array.isArray(activeVariant?.tiers) && activeVariant!.tiers!.length > 0) {
-      return generateDynamicPriceMatrix(
-        activeVariant!.priceGbp || product.price,
-        selectedOptions,
-        1,
-        undefined,
-        product.minQuantity || 1,
-        product.maxSameDayQuantity,
-        false,
-        product.maxQuantity,
-        product.maxNextDayQuantity,
-        product.sameDayIncreasePercent,
-        product.nextDayIncreasePercent,
-        activeVariant!.tiers
-      );
-    }
-    if (hasVariants) return [];
-    return generateDynamicPriceMatrix(
-      product.price,
-      selectedOptions,
-      1,
-      undefined,
-      product.minQuantity || 1,
-      product.maxSameDayQuantity,
-      Boolean(product.customFields?.length),
-      product.maxQuantity,
-      product.maxNextDayQuantity,
-      product.sameDayIncreasePercent,
-      product.nextDayIncreasePercent,
-      product.quantityTiers,
-      product.variantQuantityTiers,
-      product.customFields,
-      product.priceMatrix
-    );
-  }, [hasVariants, activeVariant, isMaterial, product, selectedOptions]);
+  // Flat per-unit hardware price computation
+  const hardwareUnitPrice = useMemo(() => {
+    if (isMaterial || noOptionAvailable) return 0;
+    if (activeVariant) return Number((activeVariant.priceGbp || 0).toFixed(2));
+    return Number((product.price || 0).toFixed(2));
+  }, [isMaterial, noOptionAvailable, activeVariant, product.price]);
 
-  const selectedMatrixRow = useMemo(() => {
-    if (matrixRows.length === 0) return null;
-    return matrixRows.find((r) => r.quantity === qty) || matrixRows[0];
-  }, [matrixRows, qty]);
+  const hardwareTotalPrice = useMemo(
+    () => Number((hardwareUnitPrice * Math.max(1, qty)).toFixed(2)),
+    [hardwareUnitPrice, qty]
+  );
 
-  const showTurnaroundOptions =
-    Boolean(product.isSameDayAvailable) &&
-    ((product.sameDayIncreasePercent || 0) > 0 || (product.nextDayIncreasePercent || 0) > 0);
-
-  const hardwareTotalPrice = useMemo(() => {
-    if (selectedMatrixRow) {
-      const speed =
-        turnaround === 'sameDay' && selectedMatrixRow.sameDay.isAvailable !== false
-          ? selectedMatrixRow.sameDay.price
-          : turnaround === 'nextDay' && selectedMatrixRow.nextDay.isAvailable !== false
-          ? selectedMatrixRow.nextDay.price
-          : selectedMatrixRow.standard.price;
-      return Number(speed.toFixed(2));
-    }
-    const baseUnit = activeVariant ? activeVariant.priceGbp : product.price || 0;
-    const raw = baseUnit * qty;
-    const pct =
-      turnaround === 'sameDay'
-        ? product.sameDayIncreasePercent || 0
-        : turnaround === 'nextDay'
-        ? product.nextDayIncreasePercent || 0
-        : 0;
-    return Number((raw * (1 + pct / 100)).toFixed(2));
-  }, [selectedMatrixRow, turnaround, activeVariant, product, qty]);
+  const materialMatrixGrid = useMemo(() => {
+    if (!isMaterial || hidePrice || product.showPriceMatrix === false) return null;
+    const perSqm = product.pricePerSqm || product.price || 0;
+    if (perSqm <= 0) return null;
+    return generateMaterialPriceMatrix({
+      pricePerSqm: perSqm,
+      unit: matrixUnit,
+      sizes: product.matrixSizes,
+      minChargeGbp: product.minChargeGbp,
+      minChargeSqm: product.minChargeSqm,
+    });
+  }, [
+    isMaterial,
+    hidePrice,
+    product.showPriceMatrix,
+    product.pricePerSqm,
+    product.price,
+    product.matrixSizes,
+    product.minChargeGbp,
+    product.minChargeSqm,
+    matrixUnit,
+  ]);
 
   // Material calculator computation
   const { widthMm, heightMm } = useMemo(() => {
@@ -292,7 +275,6 @@ export function ProductDetailClient({
         selectedOptions: {
           ...optionLabels,
           Quantity: String(isMaterial ? matQty : qty),
-          ...(turnaround !== 'standard' && !isMaterial ? { Turnaround: turnaround } : {}),
         },
         ...(activeVariant
           ? {
@@ -337,10 +319,6 @@ export function ProductDetailClient({
       setQuoteSubmitting(false);
     }
   };
-
-  const profitEnabled =
-    Boolean(product.profitTable?.enabled) &&
-    (product.profitTable?.rows?.length || 0) > 0;
 
   const templates = Array.isArray(product.artworkTemplates) ? product.artworkTemplates : [];
   const activeGallery = galleryItems[activeImageIdx] || galleryItems[0];
@@ -656,6 +634,11 @@ export function ProductDetailClient({
                       <span className="text-2xl font-black text-[var(--accent)]">
                         £{materialCalc.totalGbp.toFixed(2)}
                       </span>
+                      {materialCalc.priceToConfirm && (
+                        <span className="text-[11px] font-bold text-amber-300 block">
+                          + Additional finish charge (ask us)
+                        </span>
+                      )}
                       <span className="text-[11px] text-[var(--text-muted)] block">
                         + Delivery &amp; VAT
                       </span>
@@ -724,8 +707,12 @@ export function ProductDetailClient({
                 </div>
               )}
 
-              {/* Stacked Clickable Variant Rows */}
-              {hasVariants ? (
+              {/* Stacked Clickable Variant Rows with Radio Button & White Selected Row */}
+              {noOptionAvailable ? (
+                <div className="p-4 border border-amber-400/50 bg-amber-950/30 text-xs font-semibold text-amber-200">
+                  No option available for this combination. Try selecting another option above.
+                </div>
+              ) : hasVariants ? (
                 <div className="divide-y divide-white/10 border border-white/15 bg-[var(--bg-panel)]">
                   {filteredVariants.map((v, idx) => {
                     const key = v.id || v.name;
@@ -742,22 +729,47 @@ export function ProductDetailClient({
                             setSelectedVariantKey(key);
                           }
                         }}
-                        className={`p-4 flex items-center justify-between gap-3 cursor-pointer transition-colors ${
+                        className={`p-3.5 flex items-center justify-between gap-3 cursor-pointer transition-colors ${
                           active
-                            ? 'bg-[var(--accent)]/15 border-l-4 border-l-[var(--accent)]'
-                            : 'hover:bg-white/5'
+                            ? 'bg-white text-[#242628]'
+                            : 'hover:bg-white/5 text-white'
                         }`}
                       >
-                        <div className="min-w-0">
-                          <span className="text-sm font-semibold text-white">{v.name}</span>
-                          {v.description && (
-                            <span className="ml-2 text-xs text-[var(--text-muted)]">
-                              · {v.description}
+                        <div className="flex items-center gap-3 min-w-0">
+                          <span
+                            className={`h-4 w-4 rounded-full border-2 flex items-center justify-center shrink-0 ${
+                              active ? 'border-[var(--accent)]' : 'border-white/40'
+                            }`}
+                          >
+                            {active && (
+                              <span className="h-2 w-2 rounded-full bg-[var(--accent)]" />
+                            )}
+                          </span>
+                          <div className="min-w-0">
+                            <span
+                              className={`text-sm font-bold ${
+                                active ? 'text-[#242628]' : 'text-white'
+                              }`}
+                            >
+                              {v.name}
                             </span>
-                          )}
+                            {v.description && (
+                              <span
+                                className={`ml-2 text-xs ${
+                                  active ? 'text-slate-600' : 'text-[var(--text-muted)]'
+                                }`}
+                              >
+                                {v.description}
+                              </span>
+                            )}
+                          </div>
                         </div>
                         {!hidePrice && v.priceGbp > 0 && (
-                          <span className="text-sm font-bold text-[var(--accent)] shrink-0">
+                          <span
+                            className={`text-sm font-bold shrink-0 ${
+                              active ? 'text-[var(--bg-panel)]' : 'text-[var(--accent)]'
+                            }`}
+                          >
                             £{v.priceGbp.toFixed(2)}
                           </span>
                         )}
@@ -800,86 +812,67 @@ export function ProductDetailClient({
                       <div className="text-sm font-bold text-[var(--accent)] mt-1">
                         Call / Request a quote
                       </div>
+                    ) : noOptionAvailable ? (
+                      <div className="text-sm font-bold text-amber-300 mt-1">
+                        No option available
+                      </div>
                     ) : (
                       <div className="flex items-baseline gap-2 mt-1">
                         <span className="text-2xl font-black text-[var(--accent)]">
                           {hardwareTotalPrice > 0 ? `£${hardwareTotalPrice.toFixed(2)}` : 'POA'}
                         </span>
                         <span className="text-xs text-[var(--text-soft)]">
-                          + Delivery &amp; VAT
+                          plus delivery and VAT
                         </span>
                       </div>
                     )}
                   </div>
 
-                  {/* Quantity selector */}
-                  {!hidePrice && (
+                  {/* Quantity selector: 1-10 dropdown plus 11+ box (flat per-unit pricing) */}
+                  {!noOptionAvailable && (
                     <div className="flex items-center gap-2">
                       <label className="text-xs font-bold text-white">Qty:</label>
-                      {matrixRows.length > 0 ? (
-                        <select
-                          value={selectedMatrixRow?.quantity || qty}
-                          onChange={(e) => setQty(parseInt(e.target.value, 10) || 1)}
-                          className="h-9 px-2.5 bg-[var(--bg-page)] border border-white/15 text-white text-xs rounded-xs"
-                        >
-                          {matrixRows.map((row) => (
-                            <option key={row.quantity} value={row.quantity}>
-                              {row.quantity}
-                            </option>
-                          ))}
-                        </select>
-                      ) : (
-                        <select
+                      <select
+                        value={isCustomQty || qty > 10 ? '11+' : String(qty)}
+                        onChange={(e) => {
+                          if (e.target.value === '11+') {
+                            setIsCustomQty(true);
+                            if (qty < 11) setQty(11);
+                          } else {
+                            setIsCustomQty(false);
+                            setQty(parseInt(e.target.value, 10) || 1);
+                          }
+                        }}
+                        className="h-9 px-2.5 bg-[var(--bg-page)] border border-white/15 text-white text-xs rounded-xs"
+                      >
+                        {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => (
+                          <option key={n} value={n}>
+                            {n}
+                          </option>
+                        ))}
+                        <option value="11+">11+</option>
+                      </select>
+                      {(isCustomQty || qty > 10) && (
+                        <input
+                          type="number"
+                          min={11}
                           value={qty}
-                          onChange={(e) => setQty(parseInt(e.target.value, 10) || 1)}
-                          className="h-9 px-2.5 bg-[var(--bg-page)] border border-white/15 text-white text-xs rounded-xs"
-                        >
-                          {[1, 2, 3, 4, 5, 10, 15, 20, 25, 50].map((n) => (
-                            <option key={n} value={n}>
-                              {n}
-                            </option>
-                          ))}
-                        </select>
+                          onChange={(e) =>
+                            setQty(Math.max(1, parseInt(e.target.value, 10) || 11))
+                          }
+                          className="w-20 h-9 px-2.5 bg-[var(--bg-page)] border border-white/15 text-white text-xs rounded-xs"
+                        />
                       )}
                     </div>
                   )}
                 </div>
 
-                {/* Turnaround options (kept visible when enabled per owner decision) */}
-                {showTurnaroundOptions && !hidePrice && (
-                  <div className="flex flex-wrap gap-2 pt-1">
-                    {(
-                      [
-                        { id: 'standard' as const, label: 'Standard Turnaround' },
-                        ...(product.nextDayIncreasePercent
-                          ? [{ id: 'nextDay' as const, label: 'Express Next Day' }]
-                          : []),
-                        ...(product.sameDayIncreasePercent
-                          ? [{ id: 'sameDay' as const, label: 'Same-Day Dispatch' }]
-                          : []),
-                      ] as Array<{ id: 'standard' | 'nextDay' | 'sameDay'; label: string }>
-                    ).map((opt) => (
-                      <button
-                        key={opt.id}
-                        type="button"
-                        onClick={() => setTurnaround(opt.id)}
-                        className={`px-2.5 py-1 text-xs font-semibold border rounded-[3.9px] cursor-pointer ${
-                          turnaround === opt.id
-                            ? 'bg-[var(--accent)] border-[var(--accent)] text-white'
-                            : 'bg-[var(--bg-page)] border-white/15 text-[var(--text-soft)]'
-                        }`}
-                      >
-                        {opt.label}
-                      </button>
-                    ))}
-                  </div>
-                )}
-
                 <div className="flex flex-wrap gap-2.5 pt-1">
                   <button
                     type="button"
+                    disabled={noOptionAvailable}
                     onClick={() => setShowQuoteForm((p) => !p)}
-                    className="px-[13px] py-[10.4px] bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white text-xs font-semibold rounded-[4.5px] cursor-pointer transition-colors"
+                    className="px-[13px] py-[10.4px] bg-[var(--accent)] hover:bg-[var(--accent-hover)] disabled:opacity-40 text-white text-xs font-semibold rounded-[4.5px] cursor-pointer transition-colors"
                   >
                     {basketEnabled ? 'Add to Basket' : 'Request Quote'}
                   </button>
@@ -1016,20 +1009,32 @@ export function ProductDetailClient({
             </section>
           )}
 
-          {/* 4. Uses for Material (Spec A7) */}
+          {/* 4. Uses for Material (Spec 1.4 / A7) */}
           {isMaterial && product.usesRichText && (
             <section className="space-y-3">
               <h2 className="text-xl font-bold text-white vb-heading-rule">
                 Uses for {product.title}
               </h2>
-              <div
-                className="vb-rich-text text-sm leading-relaxed"
-                dangerouslySetInnerHTML={{ __html: product.usesRichText }}
-              />
+              {product.usesRichText.trim().startsWith('<') ? (
+                <div
+                  className="vb-rich-text text-sm leading-relaxed"
+                  dangerouslySetInnerHTML={{ __html: product.usesRichText }}
+                />
+              ) : (
+                <ul className="space-y-1.5 text-sm text-[var(--text-soft)] list-disc pl-5">
+                  {product.usesRichText
+                    .split('\n')
+                    .map((line) => line.trim())
+                    .filter(Boolean)
+                    .map((line, i) => (
+                      <li key={i}>{line}</li>
+                    ))}
+                </ul>
+              )}
             </section>
           )}
 
-          {/* 5. Finishes Available rows (left square diagram + right text & charge note per Spec A7) */}
+          {/* 5. Finishes Available rows (left square diagram + right text & charge note) */}
           {isMaterial && finishes.length > 0 && (
             <section className="space-y-3">
               <h2 className="text-xl font-bold text-white vb-heading-rule">
@@ -1041,7 +1046,9 @@ export function ProductDetailClient({
                   const sType = fin.surchargeType;
                   const sVal = fin.surchargeValue || 0;
                   let chargeNote = 'There is no charge for this finish.';
-                  if (sType && sType !== 'none' && sVal > 0) {
+                  if (sType === 'ask') {
+                    chargeNote = 'Additional charge, ask us';
+                  } else if (sType && sType !== 'none' && sVal > 0) {
                     chargeNote =
                       sType === 'per_sqm'
                         ? `+£${sVal.toFixed(2)} per m²`
@@ -1070,7 +1077,11 @@ export function ProductDetailClient({
                             {fin.description}
                           </p>
                         )}
-                        <div className="text-xs font-semibold text-[var(--success)]">
+                        <div
+                          className={`text-xs font-semibold ${
+                            sType === 'ask' ? 'text-amber-300' : 'text-[var(--success)]'
+                          }`}
+                        >
                           {chargeNote}
                         </div>
                       </div>
@@ -1081,60 +1092,8 @@ export function ProductDetailClient({
             </section>
           )}
 
-          {/* 6. Profit Potential (optional trade-facing, hidden by default per owner Q2) */}
-          {profitEnabled && product.profitTable?.rows && (
-            <section className="space-y-3">
-              <h2 className="text-xl font-bold text-white vb-heading-rule">Profit Potential</h2>
-              <div className="space-y-3">
-                {product.profitTable.rows.map((row, idx) => {
-                  const matchedVariant = allVariants.find(
-                    (v) => v.name.toLowerCase().trim() === row.variantName.toLowerCase().trim()
-                  );
-                  const cost = matchedVariant ? matchedVariant.priceGbp : product.price || 0;
-                  const profitInternet = Math.max(0, row.internet - cost);
-                  const profitAverage = Math.max(0, row.average - cost);
-                  const profitRetail = Math.max(0, row.localRetail - cost);
-
-                  return (
-                    <div key={`${row.variantName}-${idx}`} className="overflow-x-auto">
-                      <div className="text-xs font-bold text-white mb-1">
-                        {row.variantName}
-                      </div>
-                      <table className="w-full text-center border-collapse text-xs">
-                        <thead>
-                          <tr className="bg-[var(--bg-th)] text-white">
-                            <th className="py-1.5 px-3 text-left">Your Profit</th>
-                            <th className="py-1.5 px-3 bg-[#e8890c] text-white">Internet Price</th>
-                            <th className="py-1.5 px-3 bg-[#e3b505] text-[#242628]">Average Price</th>
-                            <th className="py-1.5 px-3 bg-[var(--success)] text-white">Local Retail</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          <tr className="bg-[var(--bg-panel)] text-white font-bold">
-                            <td className="py-2 px-3 text-left text-[var(--text-soft)]">
-                              Trade Cost £{cost.toFixed(2)}
-                            </td>
-                            <td className="py-2 px-3 text-[var(--success)]">
-                              +£{profitInternet.toFixed(2)}
-                            </td>
-                            <td className="py-2 px-3 text-[var(--success)]">
-                              +£{profitAverage.toFixed(2)}
-                            </td>
-                            <td className="py-2 px-3 text-[var(--success)]">
-                              +£{profitRetail.toFixed(2)}
-                            </td>
-                          </tr>
-                        </tbody>
-                      </table>
-                    </div>
-                  );
-                })}
-              </div>
-            </section>
-          )}
-
-          {/* 7. What You Get */}
-          {product.whatYouGet && product.whatYouGet.length > 0 && (
+          {/* 6. What You Get (Hardware) */}
+          {!isMaterial && product.whatYouGet && product.whatYouGet.length > 0 && (
             <section className="space-y-3">
               <h2 className="text-xl font-bold text-white vb-heading-rule">What You Get</h2>
               <ul className="space-y-1.5 text-sm text-[var(--text-soft)] list-disc pl-5">
@@ -1145,45 +1104,55 @@ export function ProductDetailClient({
             </section>
           )}
 
-          {/* 8. Specification Table (--bg-th headers, --bg-panel cells) */}
-          {product.specTable &&
+          {/* 7. Specification Table (--bg-th headers, --bg-panel cells) */}
+          {!isMaterial &&
+            product.specTable &&
             product.specTable.rows &&
-            product.specTable.rows.length > 0 && (
-              <section className="space-y-3">
-                <h2 className="text-xl font-bold text-white vb-heading-rule">Specification</h2>
-                <div className="overflow-x-auto">
-                  <table className="w-full text-left border-collapse text-xs">
-                    <thead>
-                      <tr className="bg-[var(--bg-th)] text-white">
-                        <th className="px-[9.1px] py-[6.5px] font-bold">Specification</th>
-                        {Object.keys(product.specTable.values || {}).map((colName) => (
-                          <th key={colName} className="px-[9.1px] py-[6.5px] font-bold">
-                            {colName}
-                          </th>
-                        ))}
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-white/10">
-                      {product.specTable.rows.map((specName, rowIdx) => (
-                        <tr key={`${specName}-${rowIdx}`} className="bg-[var(--bg-panel)]">
-                          <td className="px-[9.1px] py-[6.5px] font-semibold text-white">
-                            {specName}
-                          </td>
-                          {Object.entries(product.specTable?.values || {}).map(([colName, vals]) => (
-                            <td key={colName} className="px-[9.1px] py-[6.5px] text-[var(--text-soft)]">
-                              {vals?.[rowIdx] || '—'}
-                            </td>
+            product.specTable.rows.length > 0 && (() => {
+              const hiddenCols = new Set(product.specTable.hiddenVariantIds || []);
+              const visibleCols = Object.entries(product.specTable.values || {}).filter(
+                ([colName]) => !hiddenCols.has(colName)
+              );
+              return (
+                <section className="space-y-3">
+                  <h2 className="text-xl font-bold text-white vb-heading-rule">Specification</h2>
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left border-collapse text-xs">
+                      <thead>
+                        <tr className="bg-[var(--bg-th)] text-white">
+                          <th className="px-[9.1px] py-[6.5px] font-bold">Specification</th>
+                          {visibleCols.map(([colName]) => (
+                            <th key={colName} className="px-[9.1px] py-[6.5px] font-bold">
+                              {colName}
+                            </th>
                           ))}
                         </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </section>
-            )}
+                      </thead>
+                      <tbody className="divide-y divide-white/10">
+                        {product.specTable.rows.map((specName, rowIdx) => (
+                          <tr key={`${specName}-${rowIdx}`} className="bg-[var(--bg-panel)]">
+                            <td className="px-[9.1px] py-[6.5px] font-semibold text-white">
+                              {specName}
+                            </td>
+                            {visibleCols.map(([colName, vals]) => (
+                              <td
+                                key={colName}
+                                className="px-[9.1px] py-[6.5px] text-[var(--text-soft)]"
+                              >
+                                {vals?.[rowIdx] || '—'}
+                              </td>
+                            ))}
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </section>
+              );
+            })()}
 
-          {/* 9. Alternative Products */}
-          {(product.alternatives?.introHtml || alternativeProducts.length > 0) && (
+          {/* 8. Alternative Products (Hardware) */}
+          {!isMaterial && (product.alternatives?.introHtml || alternativeProducts.length > 0) && (
             <section className="space-y-3">
               <h2 className="text-xl font-bold text-white vb-heading-rule">
                 Have You Seen Our Alternative Products?
@@ -1215,29 +1184,202 @@ export function ProductDetailClient({
             </section>
           )}
 
-          {/* 10. Free-form Content Sections & Notice */}
+          {/* 9. Typed Extra Content Sections */}
           {(product.contentSections || [])
             .slice()
             .sort((a, b) => (a.order ?? 99) - (b.order ?? 99))
-            .map((sec, idx) => (
-              <section key={`${sec.title}-${idx}`} className="space-y-2.5">
-                {sec.title && (
-                  <h2 className="text-xl font-bold text-white vb-heading-rule">{sec.title}</h2>
-                )}
-                <div
-                  className="vb-rich-text text-sm leading-relaxed"
-                  dangerouslySetInnerHTML={{ __html: sec.html }}
-                />
-              </section>
-            ))}
+            .map((sec, idx) => {
+              const secType = sec.type || 'richText';
+              return (
+                <section key={`${sec.title}-${idx}`} className="space-y-2.5">
+                  {sec.title && (
+                    <h2 className="text-xl font-bold text-white vb-heading-rule">{sec.title}</h2>
+                  )}
+                  {secType === 'bullets' && Array.isArray(sec.items) && (
+                    <ul className="space-y-1.5 text-sm text-[var(--text-soft)] list-disc pl-5">
+                      {sec.items.filter(Boolean).map((it, i) => (
+                        <li key={i}>{it}</li>
+                      ))}
+                    </ul>
+                  )}
+                  {secType === 'numbered' && Array.isArray(sec.items) && (
+                    <ol className="space-y-1.5 text-sm text-[var(--text-soft)] list-decimal pl-5">
+                      {sec.items.filter(Boolean).map((it, i) => (
+                        <li key={i}>{it}</li>
+                      ))}
+                    </ol>
+                  )}
+                  {secType === 'imageTable' && (
+                    <div className="space-y-3">
+                      {sec.imageUrl && (
+                        <img
+                          src={sec.imageUrl}
+                          alt={sec.title || 'Diagram'}
+                          className="max-w-full max-h-72 object-contain border border-white/10 bg-[var(--bg-panel)] p-2"
+                        />
+                      )}
+                      {Array.isArray(sec.table) && sec.table.length > 0 && (
+                        <div className="overflow-x-auto">
+                          <table className="w-full text-left border-collapse text-xs">
+                            <thead>
+                              <tr className="bg-[var(--bg-th)] text-white">
+                                {sec.table[0].map((hdr, cIdx) => (
+                                  <th key={cIdx} className="px-[9.1px] py-[6.5px] font-bold">
+                                    {hdr}
+                                  </th>
+                                ))}
+                              </tr>
+                            </thead>
+                            <tbody className="divide-y divide-white/10">
+                              {sec.table.slice(1).map((row, rIdx) => (
+                                <tr key={rIdx} className="bg-[var(--bg-panel)]">
+                                  {row.map((cell, cIdx) => (
+                                    <td
+                                      key={cIdx}
+                                      className="px-[9.1px] py-[6.5px] text-[var(--text-soft)]"
+                                    >
+                                      {cell || '—'}
+                                    </td>
+                                  ))}
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                  {secType === 'linkList' && Array.isArray(sec.productIds) && (
+                    <ul className="space-y-1.5 text-xs">
+                      {sec.productIds.map((pid) => {
+                        const matched = allProducts.find((p) => p.id === pid || p.slug === pid);
+                        if (!matched) return null;
+                        return (
+                          <li key={pid}>
+                            <Link
+                              href={
+                                matched.kind === 'material'
+                                  ? `/materials/${encodeURIComponent(matched.slug || matched.id || '')}`
+                                  : `/product/${encodeURIComponent(matched.slug || matched.id || '')}`
+                              }
+                              className="vb-link font-semibold"
+                            >
+                              {matched.title}
+                            </Link>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  )}
+                  {secType === 'richText' && sec.html && (
+                    <div
+                      className="vb-rich-text text-sm leading-relaxed"
+                      dangerouslySetInnerHTML={{ __html: sec.html }}
+                    />
+                  )}
+                </section>
+              );
+            })}
 
-          {isMaterial && product.noticeRichText && (
+          {/* 10. Notice (Both kinds) */}
+          {product.noticeRichText && (
             <section className="space-y-2.5">
               <h2 className="text-xl font-bold text-white vb-heading-rule">Notice</h2>
               <div
                 className="vb-rich-text text-sm leading-relaxed"
                 dangerouslySetInnerHTML={{ __html: product.noticeRichText }}
               />
+            </section>
+          )}
+
+          {/* 11. Material Artwork Link & 5x5 Price Matrix */}
+          {isMaterial && (
+            <section className="space-y-2.5">
+              <h2 className="text-xl font-bold text-white vb-heading-rule">Artwork</h2>
+              <p className="text-sm text-[var(--text-soft)]">
+                Please view our{' '}
+                <Link href="/artwork/requirements" className="vb-link font-semibold">
+                  Artwork Requirements
+                </Link>{' '}
+                guide for bleed, resolution, and safe-area instructions before uploading print-ready files.
+              </p>
+            </section>
+          )}
+
+          {materialMatrixGrid && (
+            <section className="space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2 vb-heading-rule">
+                <h2 className="text-xl font-bold text-white">Price Matrix</h2>
+                <div className="flex items-center gap-1.5 text-xs">
+                  <button
+                    type="button"
+                    onClick={() => setMatrixUnit('m')}
+                    className={`px-2.5 py-1 rounded-[3.9px] font-bold cursor-pointer ${
+                      matrixUnit === 'm'
+                        ? 'bg-[var(--accent)] text-white'
+                        : 'bg-[var(--bg-panel)] border border-white/15 text-[var(--text-soft)]'
+                    }`}
+                  >
+                    Metres
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setMatrixUnit('ft')}
+                    className={`px-2.5 py-1 rounded-[3.9px] font-bold cursor-pointer ${
+                      matrixUnit === 'ft'
+                        ? 'bg-[var(--accent)] text-white'
+                        : 'bg-[var(--bg-panel)] border border-white/15 text-[var(--text-soft)]'
+                    }`}
+                  >
+                    Feet
+                  </button>
+                </div>
+              </div>
+
+              <div className="overflow-x-auto">
+                <table className="w-full text-center border-collapse text-xs">
+                  <thead>
+                    <tr className="bg-[var(--bg-th)] text-white">
+                      <th className="px-2.5 py-2 font-bold">W \ H</th>
+                      {materialMatrixGrid.sizes.map((h) => (
+                        <th key={h} className="px-2.5 py-2 font-bold">
+                          {h}
+                          {materialMatrixGrid.unit}
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-white/10">
+                    {materialMatrixGrid.sizes.map((w) => (
+                      <tr key={w} className="bg-[var(--bg-panel)]">
+                        <th className="px-2.5 py-2 bg-[var(--bg-th)] text-white font-bold">
+                          {w}
+                          {materialMatrixGrid.unit}
+                        </th>
+                        {materialMatrixGrid.sizes.map((h) => {
+                          const price = materialMatrixGrid.cells[`${w}x${h}`] ?? 0;
+                          return (
+                            <td key={h} className="px-2.5 py-2">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setMatUnit(materialMatrixGrid.unit);
+                                  setMatWidth(String(w));
+                                  setMatHeight(String(h));
+                                }}
+                                className="text-[var(--text-soft)] hover:text-[var(--accent)] font-semibold cursor-pointer"
+                                title={`Use ${w}${materialMatrixGrid.unit} × ${h}${materialMatrixGrid.unit} in calculator`}
+                              >
+                                £{price.toFixed(2)}
+                              </button>
+                            </td>
+                          );
+                        })}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             </section>
           )}
         </div>
@@ -1250,6 +1392,18 @@ export function ProductDetailClient({
           <div className="grid grid-cols-1 min-[600px]:grid-cols-2 min-[900px]:grid-cols-3 min-[1200px]:grid-cols-4 gap-4">
             {relatedProducts.slice(0, 4).map((rp) => (
               <ProductTile key={rp.id || rp.slug} product={rp} />
+            ))}
+          </div>
+        </section>
+      )}
+
+      {/* Auto-Populated Replacement Graphics Row (Hardware) */}
+      {!isMaterial && replacementProducts.length > 0 && (
+        <section className="space-y-4">
+          <h2 className="text-xl font-bold text-white vb-heading-rule">Replacement Graphics</h2>
+          <div className="grid grid-cols-1 min-[600px]:grid-cols-2 min-[900px]:grid-cols-3 min-[1200px]:grid-cols-4 gap-4">
+            {replacementProducts.map((rep) => (
+              <ProductTile key={rep.id || rep.slug} product={rep} />
             ))}
           </div>
         </section>

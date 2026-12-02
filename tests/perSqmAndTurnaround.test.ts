@@ -177,4 +177,67 @@ describe('Turnaround & Opening Hours (Europe/London, DST & Bank Holidays)', () =
     assert.equal(normalizeSiteUrl(''), '');
     assert.equal(normalizeSiteUrl('not a valid url !!!'), '');
   });
+
+  test('10. ACM material spec check (1000x500mm qty 2 + £9/m² Gloss Lamination = £42.50, ask finish, 5x5 matrix)', async () => {
+    const { generateMaterialPriceMatrix } = await import('@/lib/pricing');
+    const { validateProductImport } = await import('@/lib/productImportEngine');
+
+    const acmCalc = calculatePerSqmPrice({
+      widthMm: 1000,
+      heightMm: 500,
+      qty: 2,
+      pricePerSqm: 33.5,
+      finish: {
+        name: 'Gloss Lamination',
+        surchargeType: 'per_sqm',
+        surchargeValue: 9,
+      },
+    });
+    assert.equal(acmCalc.totalGbp, 42.5);
+    assert.equal(acmCalc.priceToConfirm, false);
+
+    const askCalc = calculatePerSqmPrice({
+      widthMm: 1000,
+      heightMm: 1000,
+      qty: 1,
+      pricePerSqm: 33.5,
+      finish: { name: 'Cut to Shape', surchargeType: 'ask' },
+    });
+    assert.equal(askCalc.totalGbp, 33.5);
+    assert.equal(askCalc.priceToConfirm, true);
+
+    const matMetres = generateMaterialPriceMatrix({ pricePerSqm: 10.5, unit: 'm' });
+    assert.deepEqual(matMetres.sizes, [1, 2, 3, 4, 5]);
+    assert.equal(matMetres.cells['2x3'], 63.0);
+
+    const matFeet = generateMaterialPriceMatrix({ pricePerSqm: 10.5, unit: 'ft' });
+    assert.deepEqual(matFeet.sizes, [3, 6, 9, 12, 15]);
+    assert.ok(matFeet.cells['3x3'] > 0);
+
+    const importReport = validateProductImport([
+      {
+        title: 'Raptor Roller Banner',
+        slug: 'raptor-roller-banner',
+        category: 'Roller Banners',
+        kind: 'product',
+        variants: [{ id: 'v1', name: '850mm Raptor', priceGbp: 35 }],
+      },
+      {
+        title: 'Aluminium Composite Material',
+        slug: 'acm',
+        category: 'Materials',
+        kind: 'material',
+        pricePerSqm: 33.5,
+      },
+      {
+        title: 'Custom Printed Tablecloths',
+        slug: 'tablecloths',
+        category: 'Exhibition',
+        kind: 'product',
+        quoteOnly: true,
+      },
+    ]);
+    assert.equal(importReport.valid, true);
+    assert.equal(importReport.validCount, 3);
+  });
 });

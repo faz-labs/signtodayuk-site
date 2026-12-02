@@ -4,6 +4,7 @@ import {
   CmsPage,
   CmsPageInput,
   FaqItem,
+  FinishLibraryItem,
   Inquiry,
   NavItem,
   PriceMatrixConfig,
@@ -679,4 +680,50 @@ export async function savePageServer(input: CmsPageInput & { id?: string }): Pro
 export async function deletePageServer(id: string): Promise<void> {
   const db = await getAdminDb();
   await db.collection('pages').doc(id).delete();
+}
+
+export async function getFinishLibraryServer(): Promise<FinishLibraryItem[]> {
+  try {
+    if (!hasAdminSdkCredentials()) return [];
+    const db = await getAdminDb();
+    const snap = await db.collection('finish_library').get();
+    const items = snap.docs.map((d) => ({
+      id: d.id,
+      ...(d.data() as Omit<FinishLibraryItem, 'id'>),
+    })) as FinishLibraryItem[];
+    return items.sort((a, b) => (a.order ?? 99) - (b.order ?? 99));
+  } catch (err) {
+    console.warn('getFinishLibraryServer fallback empty:', err);
+    return [];
+  }
+}
+
+export async function saveFinishLibraryItemServer(
+  input: FinishLibraryItem
+): Promise<FinishLibraryItem> {
+  const db = await getAdminDb();
+  const payload = cleanFirestoreData({
+    name: input.name,
+    description: input.description || '',
+    diagramUrl: input.diagramUrl || '',
+    surchargeType: input.surchargeType || 'none',
+    surchargeValue:
+      typeof input.surchargeValue === 'number' ? input.surchargeValue : undefined,
+    order: typeof input.order === 'number' ? input.order : 99,
+    updatedAt: Date.now(),
+  });
+  if (input.id && input.id.trim()) {
+    await db.collection('finish_library').doc(input.id.trim()).set(payload, { merge: true });
+    return { ...input, id: input.id.trim() };
+  }
+  const ref = await db.collection('finish_library').add({
+    ...payload,
+    createdAt: Date.now(),
+  });
+  return { ...input, id: ref.id };
+}
+
+export async function deleteFinishLibraryItemServer(id: string): Promise<void> {
+  const db = await getAdminDb();
+  await db.collection('finish_library').doc(id).delete();
 }

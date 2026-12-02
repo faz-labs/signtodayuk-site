@@ -3,19 +3,22 @@ import { revalidatePath } from 'next/cache';
 import { verifyAdminAuth } from '@/lib/adminAuth';
 import {
   deleteFaqServer,
+  deleteFinishLibraryItemServer,
   deleteNavItemServer,
   deletePageServer,
   getFaqsServer,
+  getFinishLibraryServer,
   getNavigationServer,
   getPagesServer,
   saveFaqServer,
+  saveFinishLibraryItemServer,
   saveNavItemServer,
   savePageServer,
 } from '@/lib/db.server';
 
 export const dynamic = 'force-dynamic';
 
-type SupportedCollection = 'navigation' | 'faqs' | 'pages';
+type SupportedCollection = 'navigation' | 'faqs' | 'pages' | 'finish_library';
 
 function revalidateForCollection(collection: SupportedCollection, slug?: string) {
   revalidatePath('/', 'layout');
@@ -59,6 +62,10 @@ export async function GET(req: NextRequest) {
       const items = await getPagesServer(true);
       return NextResponse.json({ items });
     }
+    if (col === 'finish_library') {
+      const items = await getFinishLibraryServer();
+      return NextResponse.json({ items });
+    }
     return NextResponse.json({ error: 'Unsupported collection.' }, { status: 400 });
   } catch (err: any) {
     return NextResponse.json({ error: err?.message || 'Failed to read collection.' }, { status: 500 });
@@ -95,6 +102,10 @@ export async function POST(req: NextRequest) {
       revalidateForCollection('pages', saved.slug);
       return NextResponse.json({ success: true, item: saved });
     }
+    if (col === 'finish_library') {
+      const saved = await saveFinishLibraryItemServer(item);
+      return NextResponse.json({ success: true, item: saved });
+    }
 
     return NextResponse.json({ error: 'Unsupported collection.' }, { status: 400 });
   } catch (err: any) {
@@ -128,6 +139,10 @@ export async function DELETE(req: NextRequest) {
     if (col === 'pages') {
       await deletePageServer(id);
       revalidateForCollection('pages');
+      return NextResponse.json({ success: true });
+    }
+    if (col === 'finish_library') {
+      await deleteFinishLibraryItemServer(id);
       return NextResponse.json({ success: true });
     }
     return NextResponse.json({ error: 'Unsupported collection.' }, { status: 400 });

@@ -84,29 +84,68 @@ export function validateProductImport(
       try { rawProd.priceMatrix = JSON.parse(rawProd.priceMatrix); } catch {}
     }
 
-    // 2. Base Price validation & Auto-Derivation
+    // 2. Base Price validation & Auto-Derivation (Hardware variants, Material per-m², Quote-only, or legacy tiers)
+    const isQuoteOnly = Boolean(rawProd.hidePriceTable || rawProd.hidePrice || rawProd.quoteOnly);
+    if (rawProd.quoteOnly !== undefined) {
+      rawProd.hidePriceTable = Boolean(rawProd.quoteOnly);
+      rawProd.hidePrice = Boolean(rawProd.quoteOnly);
+    }
+
     let basePrice = Number(rawProd.price);
 
-    // Auto-derive only if price was omitted
     if (rawProd.price === undefined || rawProd.price === null || rawProd.price === '') {
-      const qTiers = parseTiers(rawProd.quantityTiers);
-      if (Array.isArray(qTiers) && qTiers.length > 0 && typeof qTiers[0]?.price === 'number' && qTiers[0].price > 0) {
-        basePrice = qTiers[0].price;
+      if (isQuoteOnly) {
+        basePrice = 0;
+        rawProd.price = 0;
+      } else if (rawProd.kind === 'material' && typeof rawProd.pricePerSqm === 'number' && rawProd.pricePerSqm > 0) {
+        basePrice = rawProd.pricePerSqm;
         rawProd.price = basePrice;
-      } else if (rawProd.priceMatrix?.cells) {
-        const cellValues = Object.values(rawProd.priceMatrix.cells).filter((v): v is number => typeof v === 'number' && v > 0);
-        if (cellValues.length > 0) {
-          basePrice = Math.min(...cellValues);
+      } else if (Array.isArray(rawProd.variants) && rawProd.variants.length > 0) {
+        const varPrices = rawProd.variants
+          .filter((v: any) => v && v.isActive !== false && typeof v.priceGbp === 'number' && v.priceGbp > 0)
+          .map((v: any) => v.priceGbp);
+        if (varPrices.length > 0) {
+          basePrice = Math.min(...varPrices);
           rawProd.price = basePrice;
         }
-      } else if (existingSlugs.has(slug)) {
-        // In merge update mode for existing product, missing price is allowed (retains existing product price)
-        basePrice = 1;
+      } else {
+        const qTiers = parseTiers(rawProd.quantityTiers);
+        if (Array.isArray(qTiers) && qTiers.length > 0 && typeof qTiers[0]?.price === 'number' && qTiers[0].price > 0) {
+          basePrice = qTiers[0].price;
+          rawProd.price = basePrice;
+        } else if (rawProd.priceMatrix?.cells) {
+          const cellValues = Object.values(rawProd.priceMatrix.cells).filter((v): v is number => typeof v === 'number' && v > 0);
+          if (cellValues.length > 0) {
+            basePrice = Math.min(...cellValues);
+            rawProd.price = basePrice;
+          }
+        } else if (existingSlugs.has(slug)) {
+          // In merge update mode for existing product, missing price is allowed (retains existing product price)
+          basePrice = 1;
+        }
       }
     }
 
-    if (isNaN(basePrice) || basePrice <= 0) {
+    if (!isQuoteOnly && (isNaN(basePrice) || basePrice <= 0)) {
       prodErrors.push(`Invalid price "${rawProd.price}". Price must be a positive numeric value.`);
+    }
+
+    if (Array.isArray(rawProd.variants)) {
+      rawProd.variants.forEach((v: any, vIdx: number) => {
+        if (!v || typeof v !== 'object' || !String(v.name || '').trim()) {
+          prodErrors.push(`variants[${vIdx}] is missing a valid "name".`);
+        }
+        if (!isQuoteOnly && (typeof v?.priceGbp !== 'number' || v.priceGbp < 0)) {
+          prodErrors.push(`variants[${vIdx}] must have numeric "priceGbp >= 0".`);
+        }
+      });
+    }
+
+    if (rawProd.kind === 'material' && !isQuoteOnly) {
+      const mSqm = Number(rawProd.pricePerSqm ?? basePrice);
+      if (isNaN(mSqm) || mSqm <= 0) {
+        prodErrors.push('Material products require positive "pricePerSqm" unless quote-only.');
+      }
     }
 
     // 3. Image URL reachability / format check

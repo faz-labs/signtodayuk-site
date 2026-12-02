@@ -15,6 +15,7 @@ import { db, isConfigured } from './firebase';
 import {
   Product,
   CategoryConfig,
+  FinishLibraryItem,
   Inquiry,
   ProductInput,
   HeroSlide,
@@ -442,6 +443,9 @@ export async function getProductById(idOrSlug: string): Promise<Product | null> 
         if (externalPricing.profitTable) {
           resolvedProduct.profitTable = externalPricing.profitTable;
         }
+        if (externalPricing.specTable) {
+          resolvedProduct.specTable = externalPricing.specTable;
+        }
       }
     }
   }
@@ -461,9 +465,16 @@ export async function createProduct(productInput: ProductInput): Promise<Product
     } catch {}
   }
 
-  // Check if variant tables or matrix are large enough to decouple into subcollection
   const variantKeysCount = productInput.variantQuantityTiers ? Object.keys(productInput.variantQuantityTiers).length : 0;
-  const isLargePricingData = variantKeysCount > 5 || Boolean(productInput.priceMatrix) || Boolean(productInput.pricingDataExternal);
+  const hasExtendedLargeData =
+    (productInput.variants?.length || 0) > 10 ||
+    (productInput.artworkTemplates?.length || 0) > 10 ||
+    (productInput.specTable?.rows?.length || 0) > 8;
+  const isLargePricingData =
+    variantKeysCount > 5 ||
+    Boolean(productInput.priceMatrix) ||
+    hasExtendedLargeData ||
+    Boolean(productInput.pricingDataExternal);
 
   const newProduct: Product = {
     ...productInput,
@@ -474,14 +485,22 @@ export async function createProduct(productInput: ProductInput): Promise<Product
     updatedAt: Date.now(),
   };
 
-  const pricingPayload = {
+  const pricingPayload: ExternalPricingData = {
     variantQuantityTiers: productInput.variantQuantityTiers,
     priceMatrix: productInput.priceMatrix,
+    variants: hasExtendedLargeData ? productInput.variants : undefined,
+    artworkTemplates: hasExtendedLargeData ? productInput.artworkTemplates : undefined,
+    specTable: hasExtendedLargeData ? productInput.specTable : undefined,
   };
 
   if (isLargePricingData) {
     delete (newProduct as any).variantQuantityTiers;
     delete (newProduct as any).priceMatrix;
+    if (hasExtendedLargeData) {
+      delete (newProduct as any).variants;
+      delete (newProduct as any).artworkTemplates;
+      delete (newProduct as any).specTable;
+    }
   }
 
   if (isConfigured && db) {
@@ -625,6 +644,22 @@ export async function updateProduct(
   }
 
   return { id, ...payload } as Product;
+}
+
+export async function getFinishLibrary(): Promise<FinishLibraryItem[]> {
+  if (isConfigured && db) {
+    try {
+      const snap = await getDocs(collection(db, 'finish_library'));
+      const items = snap.docs.map((d) => ({
+        id: d.id,
+        ...(d.data() as Omit<FinishLibraryItem, 'id'>),
+      })) as FinishLibraryItem[];
+      return items.sort((a, b) => (a.order ?? 99) - (b.order ?? 99));
+    } catch (error) {
+      console.warn('getFinishLibrary fallback empty:', error);
+    }
+  }
+  return [];
 }
 
 export async function deleteProduct(id: string): Promise<boolean> {

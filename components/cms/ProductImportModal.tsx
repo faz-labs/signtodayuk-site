@@ -40,6 +40,8 @@ export function ProductImportModal({
   const [isProcessing, setIsProcessing] = useState(false);
   const [importResult, setImportResult] = useState<ProductImportResult | null>(null);
   const [apiError, setApiError] = useState<string | null>(null);
+  const [scrapeUrl, setScrapeUrl] = useState('');
+  const [isScraping, setIsScraping] = useState(false);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -151,61 +153,84 @@ export function ProductImportModal({
     }
   };
 
+  const handleScrapeUrl = async () => {
+    const url = scrapeUrl.trim();
+    if (!url) return;
+    setIsScraping(true);
+    setApiError(null);
+    try {
+      const headers = await getAdminAuthHeaders();
+      const res = await fetch('/api/admin/scrape-route1', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...headers },
+        body: JSON.stringify({ url }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || 'Failed to fetch URL draft.');
+      }
+      const draft = [
+        {
+          title: data.title || 'Imported Product',
+          slug: data.slug || 'imported-product',
+          description: data.description || '',
+          category: 'Roller Banners',
+          kind: 'product',
+          price: data.basePrice || 0,
+          isActive: false,
+          images: Array.isArray(data.images) ? data.images : [],
+          variants: [],
+        },
+      ];
+      handleTextChange(JSON.stringify(draft, null, 2));
+    } catch (err: any) {
+      setApiError(err.message || 'URL fetch failed.');
+    } finally {
+      setIsScraping(false);
+    }
+  };
+
   const handleDownloadSampleJson = () => {
     const sample = [
       {
-        title: "A5 Stapled Brochures",
-        slug: "a5-stapled-brochures",
-        description: "High-definition multi-page stitched brochures with custom covers and inside stocks.",
-        category: "Books & Booklets",
-        price: 45.0,
+        title: "Raptor Roller Banner",
+        slug: "raptor-roller-banner",
+        description: "Heavyweight wide-base exhibition roller banner stand with anti-curl graphic.",
+        category: "Roller Banners",
+        subcategory: "Standard Roller Banners",
+        kind: "product",
         isActive: true,
-        isSameDayAvailable: true,
-        minQuantity: 25,
-        maxQuantity: 5000,
-        sameDayIncreasePercent: 35.4,
-        nextDayIncreasePercent: 10.0,
-        customFields: [
-          {
-            id: "field_pages",
-            name: "Number of Pages",
-            options: ["8 Pages", "12 Pages", "16 Pages", "20 Pages", "24 Pages", "28 Pages", "32 Pages"],
-            required: true
-          },
-          {
-            id: "field_paper",
-            name: "Inside Paper Stock",
-            options: ["130gsm Silk", "170gsm Silk", "130gsm Gloss", "170gsm Gloss"],
-            required: true
-          },
-          {
-            id: "field_lamination",
-            name: "Cover Lamination",
-            options: ["No Lamination", "Matt Lamination (+£0.12/ea)", "Gloss Lamination (+£0.12/ea)", "Soft Touch Lamination (+£0.18/ea)"],
-            required: false
-          }
+        isFeatured: true,
+        variants: [
+          { id: "v_850", name: "850mm Raptor", description: "850mm-wide Raptor Roller Banner", priceGbp: 35.0, isActive: true, order: 0 },
+          { id: "v_1000", name: "1000mm Raptor", description: "1000mm-wide Raptor Roller Banner", priceGbp: 45.0, isActive: true, order: 1 }
         ],
-        quantityTiers: [
-          { quantity: 25, price: 45.0 },
-          { quantity: 50, percentIncrease: 40 },
-          { quantity: 100, percentIncrease: 80 },
-          { quantity: 250, percentIncrease: 150 },
-          { quantity: 500, percentIncrease: 250 }
-        ],
-        priceMatrix: {
-          primaryFieldId: "field_pages",
-          secondaryFieldId: "field_paper",
-          columns: ["8 Pages - 130gsm Silk", "12 Pages - 130gsm Silk", "16 Pages - 130gsm Silk"],
-          quantities: [25, 50, 100, 250, 500],
-          cells: {
-            "25__8 Pages - 130gsm Silk": 45.0,
-            "50__8 Pages - 130gsm Silk": 63.0,
-            "100__8 Pages - 130gsm Silk": 81.0,
-            "25__12 Pages - 130gsm Silk": 58.0,
-            "50__12 Pages - 130gsm Silk": 79.0,
-            "100__12 Pages - 130gsm Silk": 99.0
+        specTable: {
+          rows: ["Overall Height", "Overall Width", "Weight"],
+          values: {
+            "850mm Raptor": ["2150mm", "870mm", "4.8kg"],
+            "1000mm Raptor": ["2150mm", "1020mm", "5.5kg"]
           }
-        }
+        },
+        artworkTemplates: [
+          { variantId: "v_850", variantName: "850mm Raptor", pdf: "https://example.com/raptor-850.pdf" }
+        ]
+      },
+      {
+        title: "Aluminium Composite Material (ACM)",
+        slug: "acm",
+        description: "Rigid 3mm Dibond-style composite panel for durable outdoor signage.",
+        category: "Materials",
+        subcategory: "Rigid",
+        kind: "material",
+        pricePerSqm: 33.5,
+        showPriceMatrix: true,
+        isActive: true,
+        finishes: [
+          { id: "fin_trim", name: "Trimmed to Size", surchargeType: "none", surchargeValue: 0, isDefault: true, order: 0 },
+          { id: "fin_gloss", name: "Gloss Lamination", surchargeType: "per_sqm", surchargeValue: 9.0, order: 1 },
+          { id: "fin_holes", name: "Drilled Holes", surchargeType: "per_item", surchargeValue: 2.0, order: 2 }
+        ]
       }
     ];
 
@@ -231,7 +256,7 @@ export function ProductImportModal({
           <div className="flex items-center gap-2">
             <Sparkle weight="fill" className="h-4 w-4 text-blue-600 shrink-0" />
             <span>
-              Upload a single JSON file containing multiple brochure or booklet products with all custom fields, variant tables, and price matrices.
+              Upload a JSON array of Hardware (<code>variants</code>) or Material (<code>pricePerSqm</code> + <code>finishes</code>) products matching the current Sign Today catalog schema.
             </span>
           </div>
           <button
@@ -241,6 +266,28 @@ export function ProductImportModal({
           >
             <DownloadSimple weight="bold" className="h-3 w-3" />
             <span>Sample JSON</span>
+          </button>
+        </div>
+
+        {/* Optional External URL Draft Fetcher (Owner Q1) */}
+        <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl flex flex-wrap items-center gap-2">
+          <span className="text-[11px] font-bold text-slate-700 shrink-0">
+            Fetch draft from URL:
+          </span>
+          <input
+            type="url"
+            value={scrapeUrl}
+            onChange={(e) => setScrapeUrl(e.target.value)}
+            placeholder="https://example.com/product-page"
+            className="flex-1 min-w-[200px] h-8 px-2.5 rounded-lg border border-slate-200 bg-white text-xs"
+          />
+          <button
+            type="button"
+            onClick={handleScrapeUrl}
+            disabled={isScraping || !scrapeUrl.trim()}
+            className="px-3 h-8 rounded-lg bg-slate-900 text-white text-xs font-bold disabled:opacity-40 cursor-pointer"
+          >
+            {isScraping ? 'Fetching...' : 'Fetch Draft'}
           </button>
         </div>
 
@@ -272,7 +319,7 @@ export function ProductImportModal({
             rows={8}
             value={jsonText}
             onChange={(e) => handleTextChange(e.target.value)}
-            placeholder='[ { "title": "A5 Stapled Brochures", "slug": "a5-stapled-brochures", "category": "Books & Booklets", "price": 45.0, ... } ]'
+            placeholder='[ { "title": "Raptor Roller Banner", "slug": "raptor-roller-banner", "category": "Roller Banners", "kind": "product", "variants": [...] } ]'
             className="w-full p-3 font-mono text-xs rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:border-[#012169] text-slate-900 leading-relaxed"
             data-testid="import-json-textarea"
           />
@@ -324,7 +371,7 @@ export function ProductImportModal({
               </span>
             </label>
             <span className="text-[10px] text-slate-500 mt-0.5">
-              Recommended: Run dry-run first to verify all 255+ tables before writing.
+              Recommended: Run dry-run first to verify validation before writing to Firestore.
             </span>
           </div>
         </div>

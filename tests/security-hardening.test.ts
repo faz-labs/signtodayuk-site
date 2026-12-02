@@ -336,6 +336,7 @@ describe('Security Hardening Verification', () => {
     assert.match(rules, /match \/navigation\/\{navId\}[\s\S]*allow read: if true;[\s\S]*allow write: if isAdmin\(\);/);
     assert.match(rules, /match \/faqs\/\{faqId\}[\s\S]*allow read: if true;[\s\S]*allow write: if isAdmin\(\);/);
     assert.match(rules, /match \/pages\/\{pageId\}[\s\S]*allow read: if true;[\s\S]*allow write: if isAdmin\(\);/);
+    assert.match(rules, /match \/finish_library\/\{finishId\}[\s\S]*allow read: if true;[\s\S]*allow write: if isAdmin\(\);/);
   });
 
   test('9. Deliberately invalid FIREBASE_ADMIN_* env never crashes lib/adminAuth import and returns 401/throws lazily', async () => {

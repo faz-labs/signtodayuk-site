@@ -22,10 +22,24 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Product not found' }, { status: 404 });
     }
 
-    if (product.pricingMode === 'variants' || (Array.isArray(product.variants) && product.variants.length > 0)) {
+    if (product.hidePrice || product.hidePriceTable) {
+      return NextResponse.json({
+        quoteOnly: true,
+        pricingMode: product.kind === 'material' ? 'per_sqm' : 'variants',
+        productTitle: product.title,
+        qty: Math.max(1, Math.floor(Number(qty) || 1)),
+        totalGbp: null,
+      });
+    }
+
+    if (
+      product.kind !== 'material' &&
+      (product.pricingMode === 'variants' || (Array.isArray(product.variants) && product.variants.length > 0))
+    ) {
       const targetVariant =
         product.variants?.find(
-          (v) => v.name.toLowerCase().trim() === String(variantName || '').toLowerCase().trim()
+          (v) =>
+            v.name.toLowerCase().trim() === String(variantName || '').toLowerCase().trim()
         ) || product.variants?.[0];
 
       if (!targetVariant) {
@@ -58,6 +72,9 @@ export async function POST(request: NextRequest) {
       pricePerSqm,
       finish: matchedFinish || null,
       minCharge: product.minChargeGbp,
+      minChargeSqm: product.minChargeSqm,
+      maxWidthMm: product.maxWidthMm,
+      maxHeightMm: product.maxHeightMm,
     });
 
     return NextResponse.json({
