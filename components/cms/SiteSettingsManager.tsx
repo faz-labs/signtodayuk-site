@@ -194,11 +194,10 @@ export function SiteSettingsManager() {
     <form onSubmit={handleSave} className="space-y-6 font-sans">
       {notice && (
         <div
-          className={`p-3.5 rounded-xl border text-xs font-bold flex items-center gap-2 ${
-            notice.type === 'success'
-              ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
-              : 'bg-rose-50 border-rose-200 text-rose-700'
-          }`}
+          className={`p-3.5 rounded-xl border text-xs font-bold flex items-center gap-2 ${notice.type === 'success'
+            ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+            : 'bg-rose-50 border-rose-200 text-rose-700'
+            }`}
         >
           {notice.type === 'success' ? (
             <CheckCircle weight="fill" className="h-4 w-4 text-emerald-600" />
@@ -220,6 +219,433 @@ export function SiteSettingsManager() {
           <FloppyDisk weight="bold" className="h-4 w-4 mr-1.5" />
           <span>Save Settings</span>
         </Button>
+      </div>
+
+      {/* 0. Header Info Bar, Price Calculator CTA, Artwork Supply & Seasonal Effect (Part B1) */}
+      <div className="bg-white p-6 rounded-2xl border border-slate-200 space-y-5">
+        <div className="flex items-center gap-2 text-sm font-black text-slate-900 border-b border-slate-100 pb-3">
+          <Clock weight="bold" className="h-4 w-4 text-[#FF8A14]" />
+          <span>Header Info Bar, Calculator CTA, Artwork Supply &amp; Seasonal Effect</span>
+        </div>
+
+        {/* Info bar */}
+        <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-3">
+          <div className="flex items-center justify-between gap-3">
+            <div>
+              <p className="text-xs font-black text-slate-800">Top Info Bar (28px Dispatch &amp; Cutoff Strip)</p>
+              <p className="text-[11px] text-slate-500">
+                Computes dispatch date in Europe/London skipping weekends &amp; bank holidays. Use <code className="bg-slate-200 px-1 rounded">{'{date}'}</code> in template.
+              </p>
+            </div>
+            <label className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-700 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={settings.infoBar?.enabled !== false}
+                onChange={(e) =>
+                  setSettings({
+                    ...settings,
+                    infoBar: {
+                      ...(settings.infoBar || DEFAULT_SITE_SETTINGS.infoBar!),
+                      enabled: e.target.checked,
+                    },
+                  })
+                }
+              />
+              <span>Enabled</span>
+            </label>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
+            <div>
+              <label className="block text-[11px] font-bold text-slate-600 mb-1">Cutoff Time (HH:MM)</label>
+              <input
+                type="text"
+                value={settings.infoBar?.cutoffTime ?? '15:30'}
+                onChange={(e) =>
+                  setSettings({
+                    ...settings,
+                    infoBar: {
+                      ...(settings.infoBar || DEFAULT_SITE_SETTINGS.infoBar!),
+                      cutoffTime: e.target.value,
+                    },
+                  })
+                }
+                placeholder="15:30"
+                className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs"
+              />
+            </div>
+            <div>
+              <label className="block text-[11px] font-bold text-slate-600 mb-1">Working Days to Dispatch</label>
+              <input
+                type="number"
+                min={0}
+                max={30}
+                value={settings.infoBar?.dispatchDays ?? 2}
+                onChange={(e) =>
+                  setSettings({
+                    ...settings,
+                    infoBar: {
+                      ...(settings.infoBar || DEFAULT_SITE_SETTINGS.infoBar!),
+                      dispatchDays: Number(e.target.value) || 0,
+                    },
+                  })
+                }
+                className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs"
+              />
+            </div>
+            <div className="sm:col-span-2">
+              <label className="block text-[11px] font-bold text-slate-600 mb-1">Message Template</label>
+              <input
+                type="text"
+                value={settings.infoBar?.template ?? 'Order today before 3:30pm for dispatch on {date}'}
+                onChange={(e) =>
+                  setSettings({
+                    ...settings,
+                    infoBar: {
+                      ...(settings.infoBar || DEFAULT_SITE_SETTINGS.infoBar!),
+                      template: e.target.value,
+                    },
+                  })
+                }
+                className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs"
+              />
+            </div>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
+            <label className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-700 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={Boolean(settings.infoBar?.expressBadge?.enabled)}
+                onChange={(e) =>
+                  setSettings({
+                    ...settings,
+                    infoBar: {
+                      ...(settings.infoBar || DEFAULT_SITE_SETTINGS.infoBar!),
+                      expressBadge: {
+                        ...(settings.infoBar?.expressBadge || { enabled: false, label: 'Express Dispatch', href: '/pages/delivery' }),
+                        enabled: e.target.checked,
+                      },
+                    },
+                  })
+                }
+              />
+              <span>Show Express Dispatch Badge</span>
+            </label>
+            <input
+              type="text"
+              value={settings.infoBar?.expressBadge?.label ?? 'Express Dispatch Available'}
+              onChange={(e) =>
+                setSettings({
+                  ...settings,
+                  infoBar: {
+                    ...(settings.infoBar || DEFAULT_SITE_SETTINGS.infoBar!),
+                    expressBadge: {
+                      ...(settings.infoBar?.expressBadge || { enabled: false, label: '', href: '' }),
+                      label: e.target.value,
+                    },
+                  },
+                })
+              }
+              placeholder="Express badge label"
+              className="h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs"
+            />
+            <input
+              type="text"
+              value={settings.infoBar?.expressBadge?.href ?? '/pages/delivery'}
+              onChange={(e) =>
+                setSettings({
+                  ...settings,
+                  infoBar: {
+                    ...(settings.infoBar || DEFAULT_SITE_SETTINGS.infoBar!),
+                    expressBadge: {
+                      ...(settings.infoBar?.expressBadge || { enabled: false, label: '', href: '' }),
+                      href: e.target.value,
+                    },
+                  },
+                })
+              }
+              placeholder="Express badge link (/pages/delivery)"
+              className="h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs"
+            />
+          </div>
+        </div>
+
+        {/* Header CTA, Account Slot, Upload Link & Footer Logo */}
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
+            <div className="flex items-center justify-between">
+              <p className="text-[11px] font-black uppercase tracking-wider text-slate-600">Orange Nav Button</p>
+              <label className="inline-flex items-center gap-1 text-[11px] font-bold text-slate-700 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={settings.headerCta?.enabled !== false}
+                  onChange={(e) =>
+                    setSettings({
+                      ...settings,
+                      headerCta: {
+                        ...(settings.headerCta || { label: 'Price Calculator', enabled: true, action: 'calculator' }),
+                        enabled: e.target.checked,
+                      },
+                    })
+                  }
+                />
+                <span>Show</span>
+              </label>
+            </div>
+            <input
+              type="text"
+              value={settings.headerCta?.label ?? 'Price Calculator'}
+              onChange={(e) =>
+                setSettings({
+                  ...settings,
+                  headerCta: {
+                    ...(settings.headerCta || { label: 'Price Calculator', enabled: true, action: 'calculator' }),
+                    label: e.target.value,
+                  },
+                })
+              }
+              placeholder="Price Calculator"
+              className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs"
+            />
+            <select
+              value={settings.headerCta?.action ?? 'calculator'}
+              onChange={(e) =>
+                setSettings({
+                  ...settings,
+                  headerCta: {
+                    ...(settings.headerCta || { label: 'Price Calculator', enabled: true, action: 'calculator' }),
+                    action: e.target.value as 'calculator' | 'link',
+                  },
+                })
+              }
+              className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs font-bold"
+            >
+              <option value="calculator">Open Price Calculator Drawer</option>
+              <option value="link">Navigate to Custom URL</option>
+            </select>
+            {settings.headerCta?.action === 'link' && (
+              <input
+                type="text"
+                value={settings.headerCta?.href ?? ''}
+                onChange={(e) =>
+                  setSettings({
+                    ...settings,
+                    headerCta: {
+                      ...(settings.headerCta || { label: 'Price Calculator', enabled: true, action: 'link' }),
+                      href: e.target.value,
+                    },
+                  })
+                }
+                placeholder="/quote"
+                className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs"
+              />
+            )}
+          </div>
+
+          <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
+            <div className="flex items-center justify-between">
+              <p className="text-[11px] font-black uppercase tracking-wider text-slate-600">Header Right Slot &amp; Upload</p>
+              <label className="inline-flex items-center gap-1 text-[11px] font-bold text-slate-700 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={settings.accountSlot?.enabled !== false}
+                  onChange={(e) =>
+                    setSettings({
+                      ...settings,
+                      accountSlot: {
+                        ...(settings.accountSlot || { label: 'Request a Quote', href: '/contact', enabled: true }),
+                        enabled: e.target.checked,
+                      },
+                    })
+                  }
+                />
+                <span>Show Slot</span>
+              </label>
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <input
+                type="text"
+                value={settings.accountSlot?.label ?? 'Request a Quote'}
+                onChange={(e) =>
+                  setSettings({
+                    ...settings,
+                    accountSlot: {
+                      ...(settings.accountSlot || { label: 'Request a Quote', href: '/contact', enabled: true }),
+                      label: e.target.value,
+                    },
+                  })
+                }
+                placeholder="CTA label"
+                className="h-9 px-2.5 rounded-lg border border-slate-200 bg-white text-xs"
+              />
+              <input
+                type="text"
+                value={settings.accountSlot?.href ?? '/contact'}
+                onChange={(e) =>
+                  setSettings({
+                    ...settings,
+                    accountSlot: {
+                      ...(settings.accountSlot || { label: 'Request a Quote', href: '/contact', enabled: true }),
+                      href: e.target.value,
+                    },
+                  })
+                }
+                placeholder="/contact"
+                className="h-9 px-2.5 rounded-lg border border-slate-200 bg-white text-xs"
+              />
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <input
+                type="text"
+                value={settings.uploadLink?.label ?? 'Artwork Upload'}
+                onChange={(e) =>
+                  setSettings({
+                    ...settings,
+                    uploadLink: {
+                      ...(settings.uploadLink || { label: 'Artwork Upload', href: '/upload-artwork', enabled: true }),
+                      label: e.target.value,
+                    },
+                  })
+                }
+                placeholder="Upload label"
+                className="h-9 px-2.5 rounded-lg border border-slate-200 bg-white text-xs"
+              />
+              <input
+                type="text"
+                value={settings.uploadLink?.href ?? '/upload-artwork'}
+                onChange={(e) =>
+                  setSettings({
+                    ...settings,
+                    uploadLink: {
+                      ...(settings.uploadLink || { label: 'Artwork Upload', href: '/upload-artwork', enabled: true }),
+                      href: e.target.value,
+                    },
+                  })
+                }
+                placeholder="/upload-artwork"
+                className="h-9 px-2.5 rounded-lg border border-slate-200 bg-white text-xs"
+              />
+            </div>
+          </div>
+
+          <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
+            <p className="text-[11px] font-black uppercase tracking-wider text-slate-600">Seasonal Effect &amp; Footer Toggles</p>
+            <select
+              value={settings.seasonalEffect?.type ?? 'none'}
+              onChange={(e) =>
+                setSettings({
+                  ...settings,
+                  seasonalEffect: {
+                    ...(settings.seasonalEffect || { type: 'none' }),
+                    type: e.target.value as 'none' | 'snow',
+                  },
+                })
+              }
+              className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs font-bold"
+            >
+              <option value="none">Seasonal Effect: None</option>
+              <option value="snow">Seasonal Effect: Winter Snow (with Turn Off button)</option>
+            </select>
+            <input
+              type="text"
+              value={settings.logoFooterUrl ?? ''}
+              onChange={(e) => setSettings({ ...settings, logoFooterUrl: e.target.value })}
+              placeholder="Footer white logo URL (optional — falls back to main logo)"
+              className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs"
+            />
+            <div className="flex flex-wrap gap-3 pt-1">
+              <label className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-700 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={Boolean(settings.showBlogInFooter)}
+                  onChange={(e) => setSettings({ ...settings, showBlogInFooter: e.target.checked })}
+                />
+                <span>Show Blog in Footer</span>
+              </label>
+              <label className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-700 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={Boolean(settings.showPaymentLogos)}
+                  onChange={(e) => setSettings({ ...settings, showPaymentLogos: e.target.checked })}
+                />
+                <span>Show Payment Logos</span>
+              </label>
+            </div>
+          </div>
+        </div>
+
+        {/* Artwork Supply Defaults & Price Error Copy */}
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
+            <p className="text-[11px] font-black uppercase tracking-wider text-slate-600">Buy Box Artwork Supply Defaults</p>
+            <input
+              type="text"
+              value={settings.artworkSupply?.sendLaterText ?? ''}
+              onChange={(e) =>
+                setSettings({
+                  ...settings,
+                  artworkSupply: {
+                    ...(settings.artworkSupply || DEFAULT_SITE_SETTINGS.artworkSupply!),
+                    sendLaterText: e.target.value,
+                  },
+                })
+              }
+              placeholder="Send It Later description"
+              className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs"
+            />
+            <input
+              type="text"
+              value={settings.artworkSupply?.uploadNowText ?? ''}
+              onChange={(e) =>
+                setSettings({
+                  ...settings,
+                  artworkSupply: {
+                    ...(settings.artworkSupply || DEFAULT_SITE_SETTINGS.artworkSupply!),
+                    uploadNowText: e.target.value,
+                  },
+                })
+              }
+              placeholder="Upload It Now description"
+              className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs"
+            />
+            <div className="flex items-center gap-2">
+              <label className="text-[11px] font-bold text-slate-600">Max Upload Size (MB):</label>
+              <input
+                type="number"
+                min={1}
+                max={250}
+                value={settings.artworkSupply?.maxSizeMb ?? 50}
+                onChange={(e) =>
+                  setSettings({
+                    ...settings,
+                    artworkSupply: {
+                      ...(settings.artworkSupply || DEFAULT_SITE_SETTINGS.artworkSupply!),
+                      maxSizeMb: Number(e.target.value) || 50,
+                    },
+                  })
+                }
+                className="w-24 h-8 px-2.5 rounded-lg border border-slate-200 bg-white text-xs"
+              />
+            </div>
+          </div>
+
+          <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
+            <p className="text-[11px] font-black uppercase tracking-wider text-slate-600">Buy Box Error &amp; Contact Link</p>
+            <input
+              type="text"
+              value={settings.priceErrorText ?? ''}
+              onChange={(e) => setSettings({ ...settings, priceErrorText: e.target.value })}
+              placeholder="There was a problem getting the price of your item. Please try again or contact us."
+              className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs"
+            />
+            <input
+              type="text"
+              value={settings.contactHref ?? '/contact'}
+              onChange={(e) => setSettings({ ...settings, contactHref: e.target.value })}
+              placeholder="/contact"
+              className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs"
+            />
+          </div>
+        </div>
       </div>
 
       {/* 1. Business & Contact */}

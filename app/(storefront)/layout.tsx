@@ -1,12 +1,19 @@
 import React from 'react';
 import { getCategories, getProducts } from '@/lib/db';
-import { getNavigationServer, getSiteSettingsServer } from '@/lib/db.server';
+import {
+  getBlogPostsServer,
+  getNavigationServer,
+  getSiteSettingsServer,
+} from '@/lib/db.server';
+import { formatInfoBarDispatch } from '@/lib/turnaround';
 import { CallMeProvider } from '@/components/storefront/CallMeContext';
 import { StorefrontProvider } from '@/components/storefront/StorefrontContext';
 import { HeaderShell } from '@/components/storefront/HeaderShell';
 import { Footer } from '@/components/storefront/Footer';
 import { CallMeModal } from '@/components/storefront/CallMeModal';
 import { FloatingWhatsApp } from '@/components/storefront/FloatingWhatsApp';
+import { PriceCalculatorDrawer } from '@/components/storefront/PriceCalculatorDrawer';
+import { SeasonalSnow } from '@/components/storefront/SeasonalSnow';
 
 export const revalidate = 300;
 
@@ -29,6 +36,20 @@ export default async function StorefrontLayout({
   const resolvedSettings =
     settings || (await import('@/lib/siteSettings')).DEFAULT_SITE_SETTINGS;
 
+  const latestPosts = resolvedSettings.showBlogInFooter
+    ? await getBlogPostsServer(false).catch(() => [])
+    : [];
+  const latestPost = latestPosts[0] || null;
+
+  const dispatchInfo =
+    resolvedSettings.infoBar?.enabled !== false
+      ? formatInfoBarDispatch(
+          resolvedSettings.infoBar,
+          resolvedSettings.bankHolidays || [],
+          new Date()
+        )
+      : null;
+
   const customAccent = isValidHexColor(resolvedSettings.accentColour)
     ? resolvedSettings.accentColour.trim()
     : undefined;
@@ -41,6 +62,7 @@ export default async function StorefrontLayout({
           style={
             customAccent
               ? ({
+                  '--c-primary': customAccent,
                   '--accent': customAccent,
                 } as React.CSSProperties)
               : undefined
@@ -51,14 +73,17 @@ export default async function StorefrontLayout({
             categories={categories}
             products={products}
             settings={resolvedSettings}
+            dispatchInfo={dispatchInfo}
           />
 
-          {/* Full-width edge-to-edge layout container */}
-          <div className="flex-1 w-full px-4 sm:px-8 lg:px-10 py-5">
+          {/* Centred 1440px content container (Part A2) */}
+          <div className="flex-1 w-full max-w-[1440px] mx-auto px-4 sm:px-6 py-5">
             <main className="w-full min-w-0">{children}</main>
           </div>
 
-          <Footer settings={resolvedSettings} />
+          <Footer settings={resolvedSettings} latestPost={latestPost} />
+          <PriceCalculatorDrawer />
+          <SeasonalSnow effect={resolvedSettings.seasonalEffect} />
           <CallMeModal />
           <FloatingWhatsApp />
         </div>

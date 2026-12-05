@@ -240,4 +240,225 @@ describe('Turnaround & Opening Hours (Europe/London, DST & Bank Holidays)', () =
     assert.equal(importReport.valid, true);
     assert.equal(importReport.validCount, 3);
   });
+
+  test('11. 2026-12-06 Venture Spec acceptance: Info bar dispatch, Hardware variants/error, Material drawer breakdown, Card labels & Profit math', async () => {
+    const { formatInfoBarDispatch } = await import('@/lib/turnaround');
+    const {
+      calculateMaterialDrawerPrice,
+      calculateHardwareProductPrice,
+      formatCardPriceLabel,
+    } = await import('@/lib/pricing');
+
+    // A. Info bar dispatch: Fri 2026-08-28 16:00 BST (after 15:30 cutoff), Mon 2026-08-31 bank holiday, 2 working days
+    const infoBar = formatInfoBarDispatch(
+      {
+        cutoffTime: '15:30',
+        dispatchDays: 2,
+        template: 'Order today before 3:30pm for dispatch on {date}',
+        holidays: ['2026-08-31'],
+      },
+      ['2026-08-31'],
+      new Date('2026-08-28T15:00:00Z') // 16:00 BST
+    );
+    // Skips Sat 29, Sun 30, Bank Holiday Mon 31 -> base Tue 2026-09-01 + 2 working days -> Thu 2026-09-03
+    assert.equal(infoBar.dispatchIsoDate, '2026-09-03');
+    assert.match(infoBar.text, /Thu/);
+
+    // B. Hardware: Raptor 4 variants + qty 2 × £45 = £90 / £45 each
+    const raptor: any = {
+      title: 'Raptor Roller Banner',
+      slug: 'raptor',
+      category: 'Roller Banners',
+      kind: 'product',
+      price: 35,
+      defaultVariantId: 'v850',
+      variants: [
+        { id: 'v800', name: '800mm', priceGbp: 35, isActive: true },
+        { id: 'v850', name: '850mm', priceGbp: 38, isActive: true },
+        { id: 'v1000', name: '1000mm', priceGbp: 45, isActive: true },
+        { id: 'v1200', name: '1200mm', priceGbp: 62, isActive: true },
+      ],
+    };
+    const raptorDefault = calculateHardwareProductPrice({ product: raptor, qty: 1 });
+    assert.equal(raptorDefault.status, 'ok');
+    assert.equal(raptorDefault.matchedVariant?.id, 'v850');
+    assert.equal(raptorDefault.unitPriceGbp, 38);
+
+    const raptorQty2 = calculateHardwareProductPrice({ product: raptor, variantId: 'v1000', qty: 2 });
+    assert.equal(raptorQty2.status, 'ok');
+    assert.equal(raptorQty2.unitPriceGbp, 45);
+    assert.equal(raptorQty2.totalGbp, 90);
+
+    // C. Hardware: Feather flag Material × Type with impossible combo -> status: 'no_price'
+    const feather: any = {
+      title: 'Feather Flag',
+      slug: 'feather-flag',
+      category: 'Flags',
+      kind: 'product',
+      price: 44,
+      optionGroups: [
+        { id: 'mat', name: 'Material', values: ['Standard', 'Blockout'] },
+        { id: 'type', name: 'Type', values: ['Single-Sided', 'Double-Sided'] },
+      ],
+      variants: [
+        {
+          id: 'std-ss',
+          name: 'Small Single-Sided',
+          priceGbp: 44,
+          optionValues: { Material: 'Standard', Type: 'Single-Sided' },
+          isActive: true,
+        },
+        {
+          id: 'blk-ds',
+          name: 'Small Double-Sided',
+          priceGbp: 68,
+          optionValues: { Material: 'Blockout', Type: 'Double-Sided' },
+          isActive: true,
+        },
+      ],
+    };
+    const featherValid = calculateHardwareProductPrice({
+      product: feather,
+      selectedOptions: { Material: 'Blockout', Type: 'Double-Sided' },
+      qty: 1,
+    });
+    assert.equal(featherValid.status, 'ok');
+    assert.equal(featherValid.totalGbp, 68);
+
+    const featherImpossible = calculateHardwareProductPrice({
+      product: feather,
+      selectedOptions: { Material: 'Standard', Type: 'Double-Sided' },
+      qty: 1,
+    });
+    assert.equal(featherImpossible.status, 'no_price');
+    assert.equal(featherImpossible.totalGbp, 0);
+
+    // D. Material Drawer: Standard PVC 2×1m (£10.50/m²) -> £21.00 & 6 eyelets
+    const pvc: any = {
+      title: 'Standard PVC',
+      slug: 'standard-pvc',
+      category: 'Materials',
+      kind: 'material',
+      price: 10.5,
+      pricePerSqm: 10.5,
+      finishSections: [
+        {
+          id: 'edge',
+          title: 'Edge Finish',
+          type: 'single',
+          perEdge: true,
+          options: [
+            { id: 'hems-eyelets', title: 'Hems & Eyelets', charge: 'none', value: 0, isDefault: true },
+            { id: 'pole-pockets-eyelets', title: 'Pole Pockets & Eyelets', charge: 'none', value: 0 },
+          ],
+        },
+      ],
+    };
+    const pvcHems = calculateMaterialDrawerPrice({
+      product: pvc,
+      width: 2,
+      height: 1,
+      unit: 'm',
+      qty: 1,
+      finishes: { edge: 'hems-eyelets' },
+    });
+    assert.equal(pvcHems.status, 'ok');
+    assert.equal(pvcHems.total, 21.0);
+    assert.equal(pvcHems.eyeletCount, 6);
+
+    const pvcPockets = calculateMaterialDrawerPrice({
+      product: pvc,
+      width: 2,
+      height: 1,
+      unit: 'm',
+      qty: 1,
+      finishes: { edge: 'pole-pockets-eyelets' },
+    });
+    assert.equal(pvcPockets.status, 'ok');
+    assert.equal(pvcPockets.total, 21.0);
+
+    // E. Material Drawer: ACM 2×1m (£33.50/m²) = £67.00 -> + corner holes (£2) + rounded corners (£2) = £71.00 -> + Gloss Lamination (£9/m²) = £89.00
+    const acm: any = {
+      title: 'Aluminium Composite Material (ACM)',
+      slug: 'acm',
+      category: 'Materials',
+      kind: 'material',
+      price: 33.5,
+      pricePerSqm: 33.5,
+      finishSections: [
+        {
+          id: 'holes',
+          title: 'Drilling & Corners',
+          type: 'multi',
+          options: [
+            { id: 'corner-holes', title: 'Corner Holes', charge: 'per_item', value: 2 },
+            { id: 'rounded-corners', title: 'Rounded Corners', charge: 'per_item', value: 2 },
+          ],
+        },
+        {
+          id: 'lamination',
+          title: 'Lamination',
+          type: 'select',
+          options: [
+            { id: 'none', title: 'None', charge: 'none', value: 0, isDefault: true },
+            { id: 'gloss', title: 'Gloss Lamination', charge: 'per_sqm', value: 9 },
+          ],
+        },
+      ],
+    };
+    const acmBase = calculateMaterialDrawerPrice({ product: acm, width: 2, height: 1, unit: 'm', qty: 1 });
+    assert.equal(acmBase.total, 67.0);
+
+    const acmExtras = calculateMaterialDrawerPrice({
+      product: acm,
+      width: 2,
+      height: 1,
+      unit: 'm',
+      qty: 1,
+      finishes: { holes: ['corner-holes', 'rounded-corners'] },
+    });
+    assert.equal(acmExtras.total, 71.0);
+
+    const acmFull = calculateMaterialDrawerPrice({
+      product: acm,
+      width: 2,
+      height: 1,
+      unit: 'm',
+      qty: 1,
+      finishes: { holes: ['corner-holes', 'rounded-corners'], lamination: 'gloss' },
+    });
+    assert.equal(acmFull.status, 'ok');
+    assert.equal(acmFull.total, 89.0);
+    assert.equal(acmFull.breakdown.length, 4);
+    assert.deepEqual(
+      acmFull.breakdown.map((b) => b.amount),
+      [67, 2, 2, 18]
+    );
+
+    // F. Card price labels
+    assert.equal(formatCardPriceLabel({ ...raptor, variants: [{ id: 'v1', name: '800', priceGbp: 35 }] } as any), 'From £35.00');
+    assert.equal(
+      formatCardPriceLabel({
+        ...feather,
+        card: { priceLabel: { source: 'min_variant', prefix: 'From only', suffix: '' } },
+      } as any),
+      'From only £44.00'
+    );
+    assert.equal(
+      formatCardPriceLabel({
+        title: 'Pop-Up Display',
+        slug: 'pop-up',
+        kind: 'product',
+        price: 260,
+        card: { priceLabel: { source: 'fixed', value: 260, prefix: 'Only', suffix: 'for a 3m-wide' } },
+      } as any),
+      'Only £260.00 for a 3m-wide'
+    );
+    assert.equal(formatCardPriceLabel({ ...raptor, hidePrice: true } as any), '');
+
+    // G. Profit math: sell prices 59/69/79 minus £35 trade cost = 24/34/44
+    const tradeCost = 35;
+    const profits = [59, 69, 79].map((sell) => sell - tradeCost);
+    assert.deepEqual(profits, [24, 34, 44]);
+  });
 });

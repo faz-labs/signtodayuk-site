@@ -1,6 +1,6 @@
 'use client';
 
-import React, { createContext, useContext, useState } from 'react';
+import React, { createContext, useCallback, useContext, useState } from 'react';
 import { SiteSettings } from '@/lib/types';
 import { DEFAULT_SITE_SETTINGS } from '@/lib/siteSettings';
 
@@ -15,6 +15,10 @@ interface StorefrontContextValue {
   setSelectedMaterialSlug: (slug: string) => void;
   breadcrumbs: BreadcrumbCrumb[] | null;
   setBreadcrumbs: (crumbs: BreadcrumbCrumb[] | null) => void;
+  calculatorOpen: boolean;
+  calculatorMaterialSlug: string;
+  openCalculator: (materialSlug?: string) => void;
+  closeCalculator: () => void;
 }
 
 const StorefrontContext = createContext<StorefrontContextValue>({
@@ -23,6 +27,10 @@ const StorefrontContext = createContext<StorefrontContextValue>({
   setSelectedMaterialSlug: () => {},
   breadcrumbs: null,
   setBreadcrumbs: () => {},
+  calculatorOpen: false,
+  calculatorMaterialSlug: '',
+  openCalculator: () => {},
+  closeCalculator: () => {},
 });
 
 export function StorefrontProvider({
@@ -34,6 +42,19 @@ export function StorefrontProvider({
 }) {
   const [selectedMaterialSlug, setSelectedMaterialSlug] = useState('');
   const [breadcrumbs, setBreadcrumbs] = useState<BreadcrumbCrumb[] | null>(null);
+  const [calculatorOpen, setCalculatorOpen] = useState(false);
+  const [calculatorMaterialSlug, setCalculatorMaterialSlug] = useState('');
+
+  const openCalculator = useCallback((materialSlug?: string) => {
+    if (materialSlug) {
+      setCalculatorMaterialSlug(materialSlug);
+    }
+    setCalculatorOpen(true);
+  }, []);
+
+  const closeCalculator = useCallback(() => {
+    setCalculatorOpen(false);
+  }, []);
 
   return (
     <StorefrontContext.Provider
@@ -43,6 +64,10 @@ export function StorefrontProvider({
         setSelectedMaterialSlug,
         breadcrumbs,
         setBreadcrumbs,
+        calculatorOpen,
+        calculatorMaterialSlug,
+        openCalculator,
+        closeCalculator,
       }}
     >
       {children}

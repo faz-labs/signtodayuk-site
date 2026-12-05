@@ -2,14 +2,17 @@ import { NextRequest, NextResponse } from 'next/server';
 import { revalidatePath } from 'next/cache';
 import { verifyAdminAuth } from '@/lib/adminAuth';
 import {
+  deleteBlogPostServer,
   deleteFaqServer,
   deleteFinishLibraryItemServer,
   deleteNavItemServer,
   deletePageServer,
+  getBlogPostsServer,
   getFaqsServer,
   getFinishLibraryServer,
   getNavigationServer,
   getPagesServer,
+  saveBlogPostServer,
   saveFaqServer,
   saveFinishLibraryItemServer,
   saveNavItemServer,
@@ -18,16 +21,21 @@ import {
 
 export const dynamic = 'force-dynamic';
 
-type SupportedCollection = 'navigation' | 'faqs' | 'pages' | 'finish_library';
+type SupportedCollection = 'navigation' | 'faqs' | 'pages' | 'finish_library' | 'posts';
 
 function revalidateForCollection(collection: SupportedCollection, slug?: string) {
   revalidatePath('/', 'layout');
   revalidatePath('/');
   if (collection === 'faqs') {
     revalidatePath('/faqs');
+    revalidatePath('/pages/faqs');
+  } else if (collection === 'posts') {
+    revalidatePath('/blog');
+    if (slug) revalidatePath(`/blog/${slug.replace(/^\/+/, '')}`);
   } else if (collection === 'pages') {
     if (slug) {
       revalidatePath(`/${slug.replace(/^\/+/, '')}`);
+      revalidatePath(`/pages/${slug.replace(/^\/+/, '')}`);
     }
     revalidatePath('/about');
     revalidatePath('/delivery');
@@ -64,6 +72,10 @@ export async function GET(req: NextRequest) {
     }
     if (col === 'finish_library') {
       const items = await getFinishLibraryServer();
+      return NextResponse.json({ items });
+    }
+    if (col === 'posts') {
+      const items = await getBlogPostsServer(true);
       return NextResponse.json({ items });
     }
     return NextResponse.json({ error: 'Unsupported collection.' }, { status: 400 });
@@ -106,6 +118,11 @@ export async function POST(req: NextRequest) {
       const saved = await saveFinishLibraryItemServer(item);
       return NextResponse.json({ success: true, item: saved });
     }
+    if (col === 'posts') {
+      const saved = await saveBlogPostServer(item);
+      revalidateForCollection('posts', saved.slug);
+      return NextResponse.json({ success: true, item: saved });
+    }
 
     return NextResponse.json({ error: 'Unsupported collection.' }, { status: 400 });
   } catch (err: any) {
@@ -143,6 +160,11 @@ export async function DELETE(req: NextRequest) {
     }
     if (col === 'finish_library') {
       await deleteFinishLibraryItemServer(id);
+      return NextResponse.json({ success: true });
+    }
+    if (col === 'posts') {
+      await deleteBlogPostServer(id);
+      revalidateForCollection('posts');
       return NextResponse.json({ success: true });
     }
     return NextResponse.json({ error: 'Unsupported collection.' }, { status: 400 });

@@ -1,6 +1,7 @@
 import { getAdminDb, getAdminFieldValue, hasAdminSdkCredentials } from './firebaseAdmin';
 import {
   ArtworkTemplateRow,
+  BlogPost,
   CmsPage,
   CmsPageInput,
   FaqItem,
@@ -16,9 +17,11 @@ import {
   QuantityTier,
   ReviewInput,
   ReviewItem,
+  SearchIndexEntry,
   SiteSettings,
 } from './types';
 import { DEFAULT_SITE_SETTINGS } from './siteSettings';
+import { formatCardPriceLabel } from './pricing';
 import { cleanFirestoreData, slugify } from './utils';
 
 if (typeof window !== 'undefined') {
@@ -283,6 +286,8 @@ export async function createProduct(productInput: ProductInput): Promise<Product
     if (pricingPayload.specTable) newProduct.specTable = pricingPayload.specTable;
   }
 
+  await syncSearchIndexForProductServer(newProduct).catch(() => {});
+
   return newProduct;
 }
 
@@ -377,10 +382,11 @@ export async function updateProduct(
 
   await db.collection('products').doc(targetDocId).update(cleanData);
   const updatedSnap = await db.collection('products').doc(targetDocId).get();
-  if (!updatedSnap.exists) {
-    return { id: targetDocId, ...payload } as Product;
-  }
-  return { id: updatedSnap.id, ...updatedSnap.data() } as Product;
+  const updatedProduct: Product = !updatedSnap.exists
+    ? ({ id: targetDocId, ...payload } as Product)
+    : ({ id: updatedSnap.id, ...updatedSnap.data() } as Product);
+  await syncSearchIndexForProductServer(updatedProduct).catch(() => {});
+  return updatedProduct;
 }
 
 export async function submitInquiry(
@@ -726,4 +732,95 @@ export async function saveFinishLibraryItemServer(
 export async function deleteFinishLibraryItemServer(id: string): Promise<void> {
   const db = await getAdminDb();
   await db.collection('finish_library').doc(id).delete();
+}
+
+export async function getSearchIndexServer(): Promise<SearchIndexEntry[]> {
+  try {
+    if (!hasAdminSdkCredentials()) return [];
+    const db = await getAdminDb();
+    const snap = await db.collection('search_index').get();
+    return snap.docs.map((d) => ({
+      id: d.id,
+      ...(d.data() as Omit<SearchIndexEntry, 'id'>),
+    })) as SearchIndexEntry[];
+  } catch (err) {
+    console.warn('getSearchIndexServer fallback empty:', err);
+    return [];
+  }
+}
+
+export async function syncSearchIndexForProductServer(product: Product): Promise<void> {
+  if (!hasAdminSdkCredentials()) return;
+  const db = await getAdminDb();
+  const docId = product.id || product.slug;
+  if (!docId) return;
+  if (product.isActive === false) {
+    await db.collection('search_index').doc(docId).delete().catch(() => {});
+    return;
+  }
+  const entry: SearchIndexEntry = {
+    id: docId,
+    title: product.title,
+    slug: product.slug,
+    category: product.category || '',
+    kind: product.kind === 'material' ? 'material' : 'product',
+    imageUrl: product.card?.imageUrl || product.tileImageUrl || product.imageUrl || '',
+    cardPriceLabel: formatCardPriceLabel(product),
+    shortDescription: (product.description || '').slice(0, 180),
+  };
+  await db.collection('search_index').doc(docId).set(cleanFirestoreData(entry), { merge: true });
+}
+
+export async function deleteSearchIndexForProductServer(idOrSlug: string): Promise<void> {
+  if (!hasAdminSdkCredentials() || !idOrSlug) return;
+  const db = await getAdminDb();
+  await db.collection('search_index').doc(idOrSlug).delete().catch(() => {});
+}
+
+export async function getBlogPostsServer(includeDrafts: boolean = false): Promise<BlogPost[]> {
+  try {
+    if (!hasAdminSdkCredentials()) return [];
+    const db = await getAdminDb();
+    const snap = await db.collection('posts').get();
+    const items = snap.docs.map((d) => ({
+      id: d.id,
+      ...(d.data() as Omit<BlogPost, 'id'>),
+    })) as BlogPost[];
+    return items
+      .filter((p) => includeDrafts || p.isPublished !== false)
+      .sort((a, b) => (b.publishedAt || 0) - (a.publishedAt || 0));
+  } catch (err) {
+    console.warn('getBlogPostsServer fallback empty:', err);
+    return [];
+  }
+}
+
+export async function getBlogPostBySlugServer(slug: string): Promise<BlogPost | null> {
+  if (!slug) return null;
+  const posts = await getBlogPostsServer(false);
+  const norm = decodeURIComponent(slug).trim().toLowerCase();
+  return posts.find((p) => (p.slug || p.id || '').toLowerCase() === norm) || null;
+}
+
+export async function saveBlogPostServer(input: BlogPost): Promise<BlogPost> {
+  const db = await getAdminDb();
+  const cleanSlug = (input.slug || slugify(input.title) || `post-${Date.now()}`).replace(/^\/+/, '');
+  const docId = input.id && input.id.trim() ? input.id.trim() : cleanSlug;
+  const payload = cleanFirestoreData({
+    title: input.title,
+    slug: cleanSlug,
+    excerpt: input.excerpt || '',
+    coverUrl: input.coverUrl || '',
+    html: input.html || '',
+    publishedAt: typeof input.publishedAt === 'number' && input.publishedAt > 0 ? input.publishedAt : Date.now(),
+    isPublished: input.isPublished !== false,
+    updatedAt: Date.now(),
+  });
+  await db.collection('posts').doc(docId).set(payload, { merge: true });
+  return { ...payload, id: docId } as BlogPost;
+}
+
+export async function deleteBlogPostServer(id: string): Promise<void> {
+  const db = await getAdminDb();
+  await db.collection('posts').doc(id).delete();
 }

@@ -1,40 +1,66 @@
 @import "tailwindcss";
 
 @theme {
-  --font-sans: var(--font-lato), 'Lato', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-  --font-lato: var(--font-lato), 'Lato', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --font-sans: var(--font-open-sans), 'Open Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --font-open-sans: var(--font-open-sans), 'Open Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   --color-bg-page: var(--bg-page);
   --color-bg-panel: var(--bg-panel);
   --color-bg-card: var(--bg-card);
   --color-bg-card-2: var(--bg-card-2);
-  --color-accent: var(--accent);
+  --color-accent: var(--c-primary);
   --color-success: var(--success);
   --color-danger: var(--danger);
 }
 
 :root {
-  --font-sans: var(--font-lato), 'Lato', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
-  --font-lato: var(--font-lato), 'Lato', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-  --font-open-sans: var(--font-lato), 'Lato', sans-serif;
-  --bg-page: #35373b;
-  --bg-nav: #242628;
-  --bg-panel: #2c2d30;
-  --bg-raised: #55585e;
-  --bg-th: #505358;
-  --line: #5c5f66;
-  --bg-card: #55585e;
-  --bg-card-2: #3f4146;
-  --bg-card-3: #44464b;
-  --accent: #ff8a14;
-  --accent-hover: #e57606;
-  --success: #8ecc00;
-  --danger: #ff0000;
-  --text: #f7f7f7;
+  --font-sans: var(--font-open-sans), 'Open Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+  --font-open-sans: var(--font-open-sans), 'Open Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+
+  /* Venture Banners 2026-12-06 Design Tokens (Part A1) */
+  --c-primary: #FF8A14;
+  --c-primary-dark: #eb7500;
+  --c-secondary: #242b33;
+  --c-secondary-dark: #13171b;
+  --c-tertiary: #e5e5e5;
+  --c-tertiary-dark: #d1d1d1;
+
+  --bg-page: #21252c;
+  --bg-nav: #13171b;
+  --bg-panel: #242b33;
+  --bg-raised: #242b33;
+  --bg-th: rgba(0, 0, 0, 0.25);
+  --card-bg: rgba(19, 23, 27, 0.6);
+  --bg-card: rgba(19, 23, 27, 0.6);
+  --bg-card-2: #1a1f25;
+  --bg-card-3: #242b33;
+
+  --price-box: #34404b;
+  --buy-btn: #eb7500;
+  --choice-row: #13171b;
+
+  --accent: var(--c-primary);
+  --accent-hover: var(--c-primary-dark);
+  --fe-radius: 4px;
+  --line: rgba(255, 255, 255, 0.10);
+  --section-rule: rgba(255, 255, 255, 0.30);
+
+  --success: #5ea813;
+  --danger: #e53935;
+
+  /* Profit potential grade colours */
+  --profit-internet: #FF9900;
+  --profit-internet-muted: #ac792c;
+  --profit-average: #FECC00;
+  --profit-average-muted: #ab922c;
+  --profit-local: #99CC00;
+  --profit-local-muted: #79922c;
+
+  --text: #eeeeee;
   --text-strong: #ffffff;
-  --text-soft: #e4e5e7;
-  --text-muted: #e4e5e7;
-  --text-dim: #878a92;
-  --text-subtle: #bcbec2;
+  --text-soft: #e6e6e6;
+  --text-muted: #cccccc;
+  --text-dim: #9aa0a6;
+  --text-subtle: #b8bdc4;
   --header-strip: #ffffff;
 }
 
@@ -48,8 +74,10 @@
 
   body {
     background-color: #ffffff;
-    color: #012169;
+    color: #1a1a1a;
     font-family: var(--font-sans);
+    font-size: 15px;
+    line-height: 1.45;
     font-feature-settings: "rlig" 1, "calt" 1;
     overflow-x: hidden;
   }
@@ -59,14 +87,6 @@
   }
 }
 
-/* Lato Utility (legacy class name mapped to Lato) */
-.font-open-sans-medium {
-  font-family: var(--font-lato), 'Lato', sans-serif !important;
-  font-size: 16px !important;
-  font-weight: 400 !important;
-  line-height: 1.5;
-}
-
 /* Scrollbar styling */
 ::-webkit-scrollbar {
   width: 8px;
@@ -74,58 +94,160 @@
 }
 
 ::-webkit-scrollbar-track {
-  background: #2c2d30;
+  background: var(--c-secondary-dark);
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #55585e;
+  background: #3d4652;
   border-radius: 3px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #ff8a14;
+  background: var(--c-primary);
 }
 
-/* Rich text content styling for product/material overviews & guides */
+/* Eyebrow + Section H2 pattern (Part A1) */
+.vb-eyebrow {
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--c-primary);
+  text-transform: uppercase;
+  letter-spacing: 3px;
+  line-height: 1.3;
+}
+
+.vb-section-h2 {
+  font-size: 23px;
+  font-weight: 700;
+  color: #ffffff;
+  line-height: 1.25;
+}
+
+/* Product page H2 underline (Part A1 & Product UI Spec §7) */
+.vb-heading-rule {
+  font-size: 23px;
+  font-weight: 700;
+  color: #ffffff;
+  border-bottom: 1.8px solid var(--section-rule);
+  padding-bottom: 7px;
+  margin-top: 20px;
+}
+
+/* Rich text content styling for product/material descriptions & CMS blocks */
+.vb-rich-text {
+  font-size: 13px;
+  line-height: 18.2px;
+  color: #eeeeee;
+}
+
 .vb-rich-text ul {
   list-style-type: disc;
   padding-left: 1.25rem;
-  margin-top: 0.5rem;
+  margin-top: 0.45rem;
   margin-bottom: 0.75rem;
 }
 
 .vb-rich-text ol {
   list-style-type: decimal;
   padding-left: 1.25rem;
-  margin-top: 0.5rem;
+  margin-top: 0.45rem;
   margin-bottom: 0.75rem;
 }
 
 .vb-rich-text li {
-  margin-bottom: 0.35rem;
-  color: var(--text-muted);
+  margin-bottom: 8px;
+  color: #eeeeee;
 }
 
 .vb-rich-text p {
   margin-bottom: 0.65rem;
-  color: var(--text-muted);
+  color: #eeeeee;
 }
 
-.vb-rich-text h2,
+.vb-rich-text h2 {
+  font-size: 23px;
+  font-weight: 700;
+  color: #ffffff;
+  margin-top: 1.15rem;
+  margin-bottom: 0.5rem;
+}
+
 .vb-rich-text h3 {
-  color: var(--text-strong);
+  font-size: 15px;
+  font-weight: 700;
+  color: #ffffff;
   margin-top: 1rem;
   margin-bottom: 0.45rem;
 }
 
 .vb-rich-text a,
 .vb-link {
-  color: var(--accent);
+  color: var(--c-primary);
   text-decoration: none;
-  border-bottom: 1px dotted var(--accent);
 }
 
-.vb-heading-rule {
-  border-bottom: 2px solid var(--line);
-  padding-bottom: 7.8px;
+.vb-rich-text a:hover,
+.vb-link:hover {
+  text-decoration: underline;
+}
+
+/* Orange torn-paper CTA band (Part A4 & A6) */
+.vb-torn-band {
+  position: relative;
+  background-color: var(--c-primary);
+  color: #13171b;
+}
+
+.vb-torn-band::before,
+.vb-torn-band::after {
+  content: "";
+  display: block;
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 14px;
+  background-repeat: repeat-x;
+  background-size: 48px 14px;
+  pointer-events: none;
+}
+
+.vb-torn-band::before {
+  top: -13px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='48' height='14' viewBox='0 0 48 14'%3E%3Cpath fill='%23FF8A14' d='M0 14 L6 5 L12 10 L19 2 L27 9 L34 3 L41 11 L48 4 L48 14 Z'/%3E%3C/svg%3E");
+}
+
+.vb-torn-band::after {
+  bottom: -13px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='48' height='14' viewBox='0 0 48 14'%3E%3Cpath fill='%23FF8A14' d='M0 0 L6 9 L12 4 L19 12 L27 5 L34 11 L41 3 L48 10 L48 0 Z'/%3E%3C/svg%3E");
+}
+
+/* Seasonal Snow Animation */
+@keyframes vb-snowfall {
+  0% {
+    transform: translate3d(0, -10px, 0);
+    opacity: 0;
+  }
+  10% {
+    opacity: 0.75;
+  }
+  90% {
+    opacity: 0.75;
+  }
+  100% {
+    transform: translate3d(24px, 100vh, 0);
+    opacity: 0;
+  }
+}
+
+.vb-snowflake {
+  animation-name: vb-snowfall;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vb-snowflake {
+    animation: none !important;
+    display: none !important;
+  }
 }

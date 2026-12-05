@@ -3,6 +3,8 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   FinishLibraryItem,
+  MaterialFinishOption,
+  MaterialFinishSection,
   PerSqmFinish,
   Product,
   ProductGalleryItem,
@@ -458,14 +460,20 @@ const SUGGESTED_OPTION_GROUP_LABELS = [
 interface OptionsVariantsTabProps {
   optionGroups: ProductOptionGroup[];
   variants: ProductVariantItem[];
+  defaultVariantId?: string;
   gallery: ProductGalleryItem[];
   quoteOnly: boolean;
-  onChange: (nextGroups: ProductOptionGroup[], nextVariants: ProductVariantItem[]) => void;
+  onChange: (
+    nextGroups: ProductOptionGroup[],
+    nextVariants: ProductVariantItem[],
+    nextDefaultVariantId?: string
+  ) => void;
 }
 
 export function OptionsVariantsTab({
   optionGroups,
   variants,
+  defaultVariantId = '',
   gallery,
   quoteOnly,
   onChange,
@@ -953,6 +961,21 @@ export function OptionsVariantsTab({
                     placeholder="SKU (optional)"
                     className="w-28 h-8 px-2 rounded-lg border border-slate-200 text-xs"
                   />
+                  <label className="inline-flex items-center gap-1 text-[11px] font-bold text-[#012169] cursor-pointer" title="Pre-selected default variant on product page">
+                    <input
+                      type="radio"
+                      name="defaultProductVariant"
+                      checked={
+                        defaultVariantId
+                          ? defaultVariantId === (variant.id || variant.name)
+                          : vIdx === 0
+                      }
+                      onChange={() =>
+                        onChange(optionGroups, variants, variant.id || variant.name)
+                      }
+                    />
+                    Default
+                  </label>
                   <label className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-700 cursor-pointer">
                     <input
                       type="checkbox"

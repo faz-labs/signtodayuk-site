@@ -32,7 +32,7 @@ export interface PerSqmFinish {
   description?: string;
   diagramUrl?: string;
   imageUrl?: string;
-  surchargeType?: 'none' | 'per_sqm' | 'per_item' | 'percent' | 'ask';
+  surchargeType?: 'none' | 'per_sqm' | 'per_item' | 'per_metre_edge' | 'percent' | 'ask';
   surchargeValue?: number;
   surchargeGbp?: number;
   surchargePerSqm?: number;
@@ -40,16 +40,91 @@ export interface PerSqmFinish {
   order?: number;
 }
 
+export interface MaterialFinishSubField {
+  id: string;
+  label: string;
+  type: 'select' | 'number';
+  choices?: string[];
+  default?: string | number;
+}
+
+export interface MaterialFinishOption {
+  id: string;
+  title: string;
+  description?: string;
+  iconUrl?: string;
+  showOnPage?: boolean;
+  charge: 'none' | 'per_sqm' | 'per_item' | 'per_metre_edge' | 'ask';
+  value?: number;
+  isDefault?: boolean;
+  order: number;
+  subFields?: MaterialFinishSubField[];
+}
+
+export interface MaterialFinishSection {
+  id: string;
+  title: string;
+  type: 'single' | 'multi' | 'select';
+  required?: boolean;
+  perEdge?: boolean;
+  order: number;
+  options: MaterialFinishOption[];
+}
+
 export interface FinishLibraryItem {
   id?: string;
   name: string;
   description?: string;
   diagramUrl?: string;
-  surchargeType: 'none' | 'per_sqm' | 'per_item' | 'ask';
+  surchargeType: 'none' | 'per_sqm' | 'per_item' | 'per_metre_edge' | 'ask';
   surchargeValue?: number;
+  section?: MaterialFinishSection;
   order?: number;
   createdAt?: number;
   updatedAt?: number;
+}
+
+export interface ProductCardPriceLabel {
+  prefix?: string;
+  source: 'lowest_variant' | 'fixed' | 'none';
+  value?: number;
+  suffix?: string;
+}
+
+export interface ProductDownloadItem {
+  id: string;
+  label: string;
+  url: string;
+  sizeBytes?: number;
+  type?: string;
+}
+
+export type ProductPageSectionType =
+  | 'description'
+  | 'bullets'
+  | 'numbered'
+  | 'richText'
+  | 'specTable'
+  | 'profit'
+  | 'alternatives'
+  | 'replacementGraphics'
+  | 'image'
+  | 'imageCaptionRows'
+  | 'finishes'
+  | 'related';
+
+export interface ProductPageSection {
+  id: string;
+  type: ProductPageSectionType;
+  title?: string;
+  isVisible: boolean;
+  html?: string;
+  statement?: string;
+  items?: string[];
+  imageUrl?: string;
+  table?: string[][];
+  productIds?: string[];
+  rows?: Array<{ imageUrl: string; caption: string; backgroundColour?: string }>;
 }
 
 export interface ProductOptionValue {
@@ -105,6 +180,7 @@ export interface ProductSpecTable {
 }
 
 export interface ArtworkTemplateRow {
+  id?: string;
   variantId?: string;
   variantName: string;
   label?: string;
@@ -115,6 +191,7 @@ export interface ArtworkTemplateRow {
 }
 
 export interface ProfitPotentialRow {
+  variantId?: string;
   variantName: string;
   internet: number;
   average: number;
@@ -147,15 +224,29 @@ export interface Product {
   kind?: 'product' | 'material';
   pricingMode?: PricingMode;
   pricePerSqm?: number;
+  calculatorGroup?: string;
   minChargeGbp?: number;
   minChargeSqm?: number;
   maxWidthMm?: number;
   maxHeightMm?: number;
+  allowPerEdgeFinish?: boolean;
+  eyeletSpacingMm?: number;
   showPriceMatrix?: boolean;
   matrixSizes?: number[];
   finishes?: PerSqmFinish[];
+  finishSections?: MaterialFinishSection[];
   optionGroups?: ProductOptionGroup[];
   variants?: ProductVariantItem[];
+  defaultVariantId?: string;
+  basePrice?: number;
+  card?: {
+    imageUrl?: string;
+    priceLabel?: ProductCardPriceLabel;
+  };
+  artworkSupply?: 'both' | 'send_later_only';
+  downloads?: ProductDownloadItem[];
+  sections?: ProductPageSection[];
+  showRelatedProducts?: boolean;
   fromPrice?: number;
   fromPriceSuffix?: string;
   isNew?: boolean;
@@ -275,6 +366,7 @@ export interface NavLink {
 export interface NavGroup {
   heading: string;
   headingHref?: string;
+  headingTarget?: NavLinkTarget;
   links: NavLink[];
 }
 
@@ -305,23 +397,112 @@ export interface FaqItem {
 }
 
 export type PageBlock =
-  | { type: 'richText'; html: string }
   | {
+      id?: string;
+      hidden?: boolean;
+      type: 'hero';
+      imageUrl?: string;
+      mobileImageUrl?: string;
+      eyebrow?: string;
+      heading?: string;
+      text?: string;
+      buttons?: Array<{ label: string; href: string; variant?: 'primary' | 'secondary' }>;
+      overlapCards?: Array<{ imageUrl: string; title: string; href: string }>;
+    }
+  | {
+      id?: string;
+      hidden?: boolean;
+      type: 'heading';
+      eyebrow?: string;
+      heading: string;
+      align?: 'left' | 'center';
+    }
+  | { id?: string; hidden?: boolean; type: 'richText'; html: string }
+  | {
+      id?: string;
+      hidden?: boolean;
+      type: 'cards';
+      columns?: number;
+      tilt?: boolean;
+      items: Array<{
+        imageUrl?: string;
+        eyebrow?: string;
+        title: string;
+        html?: string;
+        href?: string;
+        target?: NavLinkTarget;
+      }>;
+    }
+  | {
+      id?: string;
+      hidden?: boolean;
+      type: 'imageText';
+      imageUrl: string;
+      heading: string;
+      html?: string;
+      iconList?: Array<{ icon?: string; text: string }>;
+      imageSide?: 'left' | 'right';
+      buttons?: Array<{ label: string; href: string }>;
+    }
+  | {
+      id?: string;
+      hidden?: boolean;
+      type: 'faq';
+      title?: string;
+      category?: string;
+      items?: Array<{ question: string; answerHtml: string }>;
+    }
+  | {
+      id?: string;
+      hidden?: boolean;
+      type: 'cta';
+      eyebrow?: string;
+      heading: string;
+      buttonLabel?: string;
+      buttonHref?: string;
+      style?: 'torn_orange' | 'solid';
+    }
+  | {
+      id?: string;
+      hidden?: boolean;
+      type: 'productGrid';
+      eyebrow?: string;
+      heading?: string;
+      rule?: 'featured' | 'new' | 'category' | 'manual';
+      categoryName?: string;
+      productIds?: string[];
+      columns?: number;
+      maxItems?: number;
+    }
+  | {
+      id?: string;
+      hidden?: boolean;
       type: 'imageTextRow';
       imageUrl: string;
       heading: string;
       html: string;
       buttons?: Array<{ label: string; href: string }>;
     }
-  | { type: 'checklist'; title?: string; items: string[]; tone: 'tick' | 'cross' }
-  | { type: 'twoColumn'; leftBlocks: PageBlock[]; rightBlocks: PageBlock[] }
-  | { type: 'contentsList'; title?: string; anchors?: Array<{ label: string; id: string }> }
+  | { id?: string; hidden?: boolean; type: 'checklist'; title?: string; items: string[]; tone: 'tick' | 'cross' }
+  | { id?: string; hidden?: boolean; type: 'twoColumn'; leftBlocks: PageBlock[]; rightBlocks: PageBlock[] }
+  | { id?: string; hidden?: boolean; type: 'contentsList'; title?: string; anchors?: Array<{ label: string; id: string }> }
   | {
+      id?: string;
+      hidden?: boolean;
       type: 'downloadList';
       title?: string;
-      files: Array<{ label: string; url: string; format?: string }>;
+      files?: Array<{ label: string; url: string; format?: string }>;
+      groups?: Array<{ title: string; files: Array<{ label: string; url: string; type?: string }> }>;
     }
-  | { type: 'table'; title?: string; headers: string[]; rows: string[][] };
+  | {
+      id?: string;
+      hidden?: boolean;
+      type: 'table';
+      title?: string;
+      headers: string[];
+      rows: string[][];
+      highlightFirstCol?: boolean;
+    };
 
 export interface CmsPage {
   id?: string;
@@ -379,9 +560,52 @@ export interface SiteSettings {
   showPaymentLogos?: boolean;
   tradeOnly?: boolean;
   logoUrl?: string;
+  logoFooterUrl?: string;
   logoIconUrl?: string;
   faviconUrl?: string;
   accentColour?: string;
+  infoBar?: {
+    enabled: boolean;
+    cutoffTime?: string;
+    dispatchDays?: number;
+    template?: string;
+    holidays?: string[];
+    expressBadge?: {
+      enabled: boolean;
+      label?: string;
+      href?: string;
+    };
+  };
+  headerCta?: {
+    label: string;
+    enabled: boolean;
+    action: 'calculator' | 'link';
+    href?: string;
+  };
+  accountSlot?: {
+    label: string;
+    href: string;
+    enabled: boolean;
+  };
+  uploadLink?: {
+    label: string;
+    href: string;
+    enabled?: boolean;
+  };
+  artworkSupply?: {
+    sendLaterText?: string;
+    uploadNowText?: string;
+    acceptedTypes?: string[];
+    maxSizeMb?: number;
+  };
+  priceErrorText?: string;
+  contactHref?: string;
+  seasonalEffect?: {
+    type: 'none' | 'snow';
+    from?: string;
+    to?: string;
+  };
+  policyLinks?: FooterLinkItem[];
   bankHolidayNote?: string;
   timezone?: string;
   mapEmbedUrl?: string;
@@ -480,12 +704,18 @@ export interface HeroSlide {
 }
 
 export type DynamicSectionType =
+  | 'hero'
+  | 'feature_cards'
+  | 'department_buttons'
+  | 'product_grid'
+  | 'usp_row'
+  | 'logo_strip'
+  | 'cta_band'
   | 'horizontal_scroll'
   | 'grid_8_tiles'
   | 'split_banner'
   | 'single_image'
   | 'tile_grid_4'
-  | 'logo_strip'
   | 'testimonial_and_links';
 
 export interface TileGridItemOverride {
@@ -501,15 +731,31 @@ export interface TileGridItemOverride {
 export interface DynamicSection {
   id?: string;
   title: string;
+  eyebrow?: string;
+  heading?: string;
   subtitle?: string;
+  body?: string;
   type: DynamicSectionType;
-  sourceType?: 'category' | 'products' | 'new_items' | 'custom_tiles';
+  sourceType?: 'category' | 'products' | 'new_items' | 'featured' | 'custom_tiles';
   categoryName?: string;
   categoryNames?: string[];
   productIds?: string[];
   tileItems?: TileGridItemOverride[];
   rows?: number;
+  columns?: number;
   maxTiles?: number;
+  // B5 Hero section fields
+  heroButtons?: Array<{ label: string; href: string; action?: 'link' | 'calculator'; style?: 'primary' | 'dark' | 'outline' }>;
+  overlapCards?: Array<{ imageUrl: string; title: string; subtitle?: string; href: string }>;
+  // B5 Feature cards & Department buttons & USP row
+  featureCards?: Array<{ imageUrl?: string; title: string; subtitle?: string; description?: string; href: string; badge?: string }>;
+  departmentButtons?: Array<{ label: string; href: string; imageUrl?: string }>;
+  uspItems?: Array<{ icon: string; title: string; subtitle?: string; body?: string }>;
+  showDivider?: boolean;
+  ctaButtons?: Array<{ label: string; href: string; action?: 'link' | 'calculator' }>;
+  ctaStyle?: 'torn_orange' | 'solid';
+  startDate?: string;
+  endDate?: string;
   // Logo strip properties
   logoStripItems?: Array<{ imageUrl: string; alt: string; url?: string }>;
   logoCarousel?: boolean;
@@ -575,3 +821,32 @@ export interface ArtworkGuide {
 }
 
 export type ArtworkGuideInput = Omit<ArtworkGuide, 'id' | 'createdAt' | 'updatedAt'>;
+
+export interface BlogPost {
+  id?: string;
+  title: string;
+  slug: string;
+  excerpt: string;
+  coverUrl?: string;
+  html: string;
+  publishedAt: number;
+  isPublished: boolean;
+  updatedAt?: number;
+}
+
+export interface SearchIndexEntry {
+  id: string;
+  title: string;
+  slug: string;
+  category: string;
+  kind: 'product' | 'material';
+  imageUrl?: string;
+  cardPriceLabel?: string;
+  shortDescription?: string;
+}
+
+export interface PriceBreakdownLine {
+  label: string;
+  amount: number | null;
+  status?: 'ok' | 'ask';
+}

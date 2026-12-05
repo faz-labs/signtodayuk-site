@@ -84,7 +84,7 @@ export default async function ProductDetailPage({
   const lowPrice =
     activePrices.length > 0
       ? Math.min(...activePrices)
-      : product.pricePerSqm || product.price || 0;
+      : product.basePrice || product.pricePerSqm || product.price || 0;
 
   const jsonLd: Record<string, unknown> = {
     '@context': 'https://schema.org',

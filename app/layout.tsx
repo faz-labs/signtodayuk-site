@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from 'next';
-import { Lato } from 'next/font/google';
+import { Open_Sans } from 'next/font/google';
 import Script from 'next/script';
 import './globals.css';
 import { ScrollToTop } from '@/components/providers/ScrollToTop';
@@ -12,11 +12,11 @@ import {
   getLocalBusinessSchema,
 } from '@/lib/geo-aeo-schemas';
 
-const lato = Lato({
+const openSans = Open_Sans({
   subsets: ['latin'],
-  weight: ['100', '300', '400', '700', '900'],
+  weight: ['300', '400', '600', '700'],
   display: 'swap',
-  variable: '--font-lato',
+  variable: '--font-open-sans',
 });
 
 export const viewport: Viewport = {
@@ -76,8 +76,8 @@ export default async function RootLayout({
   };
 
   return (
-    <html lang="en-GB" className={`${lato.variable} ${lato.className}`}>
-      <body className={`${lato.className} min-h-screen font-sans antialiased selection:bg-[var(--accent)] selection:text-white`}>
+    <html lang="en-GB" className={`${openSans.variable} ${openSans.className}`}>
+      <body className={`${openSans.className} min-h-screen font-sans antialiased selection:bg-[var(--c-primary)] selection:text-white`}>
         <script
           type="application/ld+json"
           dangerouslySetInnerHTML={{

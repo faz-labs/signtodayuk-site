@@ -32,7 +32,7 @@ export type CMSTab =
   | 'banners'
   | 'pages'
   | 'faqs'
-  | 'artwork-guides'
+  | 'blog'
   | 'inquiries'
   | 'reviews'
   | 'settings';
@@ -114,11 +114,10 @@ export function CMSSidebar({
       badge: null,
     },
     {
-      id: 'artwork-guides' as const,
-      label: 'Setup Guides',
+      id: 'blog' as const,
+      label: 'Blog Posts',
       icon: BookOpen,
-      badge: artworkGuidesCount > 0 ? artworkGuidesCount : null,
-      badgeColor: 'bg-[#012169] text-white',
+      badge: null,
     },
     {
       id: 'inquiries' as const,

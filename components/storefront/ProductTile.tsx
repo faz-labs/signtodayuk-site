@@ -1,6 +1,7 @@
 import React from 'react';
 import Link from 'next/link';
 import { Product } from '@/lib/types';
+import { formatCardPriceLabel } from '@/lib/pricing';
 
 interface ProductTileProps {
   product?: Product;
@@ -9,6 +10,7 @@ interface ProductTileProps {
   imageOverride?: string;
   hrefOverride?: string;
   badgeNewOverride?: boolean;
+  priceLabelOverride?: string;
 }
 
 export function ProductTile({
@@ -18,25 +20,38 @@ export function ProductTile({
   imageOverride,
   hrefOverride,
   badgeNewOverride,
+  priceLabelOverride,
 }: ProductTileProps) {
   const href =
     hrefOverride ||
-    (product?.kind === 'material'
-      ? `/materials/${encodeURIComponent(product.slug || product.id || '')}`
-      : `/product/${encodeURIComponent(product?.slug || product?.id || '')}`);
+    `/product/${encodeURIComponent(product?.slug || product?.id || '')}`;
 
   const title = titleOverride || product?.title || 'Product';
-  const imageUrl = imageOverride || product?.tileImageUrl || product?.imageUrl || '';
+  const imageUrl =
+    imageOverride ||
+    product?.card?.imageUrl ||
+    product?.tileImageUrl ||
+    product?.imageUrl ||
+    '';
   const description =
-    descriptionOverride || product?.tileDescription || product?.strapline || product?.tagline || product?.description || '';
+    descriptionOverride ||
+    product?.tileDescription ||
+    product?.description ||
+    product?.tagline ||
+    product?.strapline ||
+    '';
   const showNew = badgeNewOverride ?? Boolean(product?.isNew);
+  const priceLabel =
+    priceLabelOverride !== undefined
+      ? priceLabelOverride
+      : formatCardPriceLabel(product);
 
   return (
     <Link
       href={href}
-      className="group relative flex flex-col bg-[var(--bg-panel)] border border-white/10 hover:border-[var(--accent)] transition-colors overflow-hidden"
+      className="group relative flex flex-col bg-[var(--card-bg)] rounded-[4px] border border-[var(--line)] hover:border-[var(--c-primary)] transition-colors overflow-hidden"
     >
-      {/* Square-ish top image with top-right green NEW corner ribbon */}
+      {/* Square top image with optional top-right green NEW ribbon */}
       <div className="relative aspect-square w-full bg-[var(--bg-card-2)] overflow-hidden">
         {imageUrl ? (
           <img
@@ -45,7 +60,7 @@ export function ProductTile({
             className="h-full w-full object-cover group-hover:scale-105 transition-transform duration-300"
           />
         ) : (
-          <div className="h-full w-full flex items-center justify-center text-xs text-[var(--text-muted)] px-4 text-center">
+          <div className="h-full w-full flex items-center justify-center text-xs text-[#9aa0a6] px-4 text-center">
             {title}
           </div>
         )}
@@ -57,15 +72,23 @@ export function ProductTile({
         )}
       </div>
 
-      {/* Tile text body — No price shown when logged out */}
-      <div className="p-4 flex-1 flex flex-col justify-start bg-[var(--bg-panel)]">
-        <h3 className="text-lg font-bold text-white group-hover:text-[var(--accent)] transition-colors leading-snug">
-          {title}
-        </h3>
-        {description && (
-          <p className="mt-1.5 text-xs text-[var(--text-soft)] line-clamp-2 leading-relaxed">
-            {description}
-          </p>
+      {/* Card body: orange bold title, ~10px grey description, bottom-right orange bold price label */}
+      <div className="p-3 flex-1 flex flex-col justify-between gap-2">
+        <div className="space-y-1">
+          <h3 className="text-[14px] font-bold text-[var(--c-primary)] group-hover:text-white transition-colors leading-snug">
+            {title}
+          </h3>
+          {description && (
+            <p className="text-[11px] text-[#cccccc] line-clamp-2 leading-[1.35]">
+              {description}
+            </p>
+          )}
+        </div>
+
+        {priceLabel && (
+          <div className="pt-1 text-right text-[12px] font-bold text-[var(--c-primary)]">
+            {priceLabel}
+          </div>
         )}
       </div>
     </Link>

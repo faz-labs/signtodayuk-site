@@ -174,6 +174,104 @@ export function getNextDispatchInfo(
   };
 }
 
+export interface InfoBarDispatchResult {
+  orderByIsoDate: string;
+  orderByDisplayDate: string;
+  dispatchIsoDate: string;
+  dispatchDisplayDate: string;
+  cutoffTime: string;
+  text: string;
+  expressEnabled: boolean;
+  expressLabel: string;
+}
+
+/**
+ * Formats the top 28px Info Bar dispatch string in Europe/London time,
+ * advancing past weekends and listed bank holidays for both order cutoff
+ * day and the target dispatch day (`dispatchDays` working days after order day).
+ */
+export function formatInfoBarDispatch(
+  infoBar?: {
+    enabled?: boolean;
+    cutoffTime?: string;
+    dispatchDays?: number;
+    template?: string;
+    holidays?: string[];
+    expressBadge?: { enabled?: boolean; label?: string };
+  },
+  fallbackHolidays: string[] = [],
+  now: Date = new Date()
+): InfoBarDispatchResult {
+  const cutoffTime = (infoBar?.cutoffTime || '15:00').trim() || '15:00';
+  const cutoffMinutes = parseHhMmToMinutes(cutoffTime, 15 * 60);
+  const dispatchDays = Math.max(0, Math.min(30, Number(infoBar?.dispatchDays ?? 2)));
+  const holidaySet = new Set(
+    [...(infoBar?.holidays || []), ...fallbackHolidays].map((d) => String(d).trim()).filter(Boolean)
+  );
+
+  const london = getLondonTimeParts(now);
+  const isWorkingDay = (dow: number, iso: string) =>
+    dow !== 0 && dow !== 6 && !holidaySet.has(iso);
+
+  const todayIsWorking = isWorkingDay(london.dayOfWeek, london.isoDate);
+  const beforeCutoff = london.minutesSinceMidnight < cutoffMinutes;
+
+  // 1. Determine next eligible order cutoff working day
+  let offset = todayIsWorking && beforeCutoff ? 0 : 1;
+  let orderCandidate = addDaysYmd(london.year, london.month, london.day, offset);
+  let orderFormatted = formatDateFromYmd(orderCandidate.year, orderCandidate.month, orderCandidate.day);
+
+  let guard = 0;
+  while (!isWorkingDay(orderFormatted.dayOfWeek, orderFormatted.isoDate) && guard < 30) {
+    offset += 1;
+    guard += 1;
+    orderCandidate = addDaysYmd(london.year, london.month, london.day, offset);
+    orderFormatted = formatDateFromYmd(orderCandidate.year, orderCandidate.month, orderCandidate.day);
+  }
+
+  // 2. Step `dispatchDays` working days after the order cutoff day
+  let dispatchOffset = offset;
+  let dispatchCandidate = orderCandidate;
+  let dispatchFormatted = orderFormatted;
+  let addedWorking = 0;
+  let dGuard = 0;
+  while (addedWorking < dispatchDays && dGuard < 45) {
+    dispatchOffset += 1;
+    dGuard += 1;
+    dispatchCandidate = addDaysYmd(london.year, london.month, london.day, dispatchOffset);
+    dispatchFormatted = formatDateFromYmd(
+      dispatchCandidate.year,
+      dispatchCandidate.month,
+      dispatchCandidate.day
+    );
+    if (isWorkingDay(dispatchFormatted.dayOfWeek, dispatchFormatted.isoDate)) {
+      addedWorking += 1;
+    }
+  }
+
+  const orderShortDay = orderFormatted.displayDate.replace(/\s+[A-Za-z]{3}$/, '');
+  const tpl =
+    (infoBar?.template || '').trim() ||
+    'Order by {cutoff} {orderDay} for dispatch {dispatchDate}';
+
+  const text = tpl
+    .replace(/\{cutoff\}/gi, cutoffTime)
+    .replace(/\{orderDay\}/gi, orderShortDay)
+    .replace(/\{orderDate\}/gi, orderFormatted.displayDate)
+    .replace(/\{(?:dispatchDate|date)\}/gi, dispatchFormatted.displayDate);
+
+  return {
+    orderByIsoDate: orderFormatted.isoDate,
+    orderByDisplayDate: orderFormatted.displayDate,
+    dispatchIsoDate: dispatchFormatted.isoDate,
+    dispatchDisplayDate: dispatchFormatted.displayDate,
+    cutoffTime,
+    text,
+    expressEnabled: Boolean(infoBar?.expressBadge?.enabled),
+    expressLabel: (infoBar?.expressBadge?.label || 'EXPRESS AVAILABLE').trim(),
+  };
+}
+
 export interface StoreOpenStatus {
   isOpen: boolean;
   statusText: 'OPEN' | 'CLOSED';

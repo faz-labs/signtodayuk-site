@@ -7,44 +7,61 @@ import {
   fetchAdminPages,
   saveAdminPage,
 } from '@/lib/contentCollections';
+import { uploadImageFile } from './VentureProductFields';
 import { Button } from '@/components/ui/Button';
 import {
+  ArrowDown,
+  ArrowSquareOut,
+  ArrowUp,
   CheckCircle,
-  FileText,
+  Copy,
+  Eye,
+  EyeSlash,
   FloppyDisk,
   Plus,
   Trash,
+  UploadSimple,
 } from '@phosphor-icons/react';
 
 const KNOWN_PAGE_PRESETS: Array<{ slug: string; title: string }> = [
+  { slug: 'roller-banners', title: 'Roller Banners (Department)' },
+  { slug: 'materials-substrates', title: 'Materials & Substrates (Department)' },
+  { slug: 'exhibition-indoor-displays', title: 'Exhibition & Indoor Displays' },
+  { slug: 'flags', title: 'Flags (Department)' },
+  { slug: 'outdoor-displays', title: 'Outdoor Displays (Department)' },
+  { slug: 'replacement-graphics', title: 'Replacement Graphics (Department)' },
+  { slug: 'artwork-info', title: 'Artwork Hub' },
+  { slug: 'artwork-requirements', title: 'Artwork Requirements' },
+  { slug: 'artwork-templates', title: 'Artwork Templates' },
+  { slug: 'artwork-set-up-guide', title: 'Artwork Set-Up Guide' },
+  { slug: 'faqs', title: 'FAQs' },
   { slug: 'about', title: 'About Us' },
   { slug: 'delivery', title: 'Delivery & Turnaround' },
   { slug: 'reseller-resources', title: 'Reseller Resources' },
-  { slug: 'company-info', title: 'Company Information' },
   { slug: 'privacy-policy', title: 'Privacy Policy' },
   { slug: 'terms', title: 'Terms & Conditions' },
   { slug: 'cookies', title: 'Cookie Policy' },
   { slug: 'environmental-policy', title: 'Environmental Policy' },
-  { slug: 'artwork', title: 'Artwork Hub' },
-  { slug: 'artwork-requirements', title: 'Artwork Requirements' },
-  { slug: 'artwork-setup-guide', title: 'How to Set Up Your Artwork' },
 ];
 
 export function PageManager() {
   const [pages, setPages] = useState<CmsPage[]>([]);
-  const [selectedSlug, setSelectedSlug] = useState<string>('about');
+  const [selectedSlug, setSelectedSlug] = useState<string>('roller-banners');
+  const [customSlugInput, setCustomSlugInput] = useState('');
   const [draft, setDraft] = useState<CmsPage>({
-    slug: 'about',
-    title: 'About Us',
-    breadcrumbLabel: 'About Us',
+    slug: 'roller-banners',
+    title: 'Roller Banners',
+    breadcrumbLabel: 'Roller Banners',
     blocks: [],
     metaTitle: '',
     metaDescription: '',
     isActive: true,
   });
+  const [newBlockType, setNewBlockType] = useState<PageBlock['type']>('hero');
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  const [tsvInputs, setTsvInputs] = useState<Record<number, string>>({});
 
   const load = async () => {
     setLoading(true);
@@ -90,142 +107,186 @@ export function PageManager() {
   };
 
   const addBlock = (type: PageBlock['type']) => {
+    const id = `blk_${Date.now()}`;
     let block: PageBlock;
     switch (type) {
-      case 'imageTextRow':
+      case 'hero':
         block = {
-          type: 'imageTextRow',
+          id,
+          type: 'hero',
+          eyebrow: 'DEPARTMENT OVERVIEW',
+          heading: draft.title || 'Page Heading',
+          text: '',
           imageUrl: '',
-          heading: 'Section Heading',
-          html: '<p>Section description</p>',
-          buttons: [{ label: 'Learn More', href: '/quote' }],
+          buttons: [{ label: 'Browse Range', href: '/all-products', variant: 'primary' }],
+          overlapCards: [],
         };
         break;
-      case 'checklist':
-        block = {
-          type: 'checklist',
-          title: 'Required',
-          items: ['300dpi CMYK PDF', '3mm bleed all around'],
-          tone: 'tick',
-        };
+      case 'heading':
+        block = { id, type: 'heading', eyebrow: 'SECTION', heading: 'Section Heading', align: 'left' };
         break;
-      case 'twoColumn':
+      case 'cards':
         block = {
-          type: 'twoColumn',
-          leftBlocks: [{ type: 'checklist', title: 'Required', items: [], tone: 'tick' }],
-          rightBlocks: [{ type: 'checklist', title: 'Not Accepted', items: [], tone: 'cross' }],
-        };
-        break;
-      case 'contentsList':
-        block = {
-          type: 'contentsList',
-          title: 'Contents',
-          anchors: [{ label: 'Section 1', id: 'section-1' }],
-        };
-        break;
-      case 'downloadList':
-        block = {
-          type: 'downloadList',
-          title: 'Downloads',
-          files: [{ label: 'Setup Guide PDF', url: '', format: 'PDF' }],
+          id,
+          type: 'cards',
+          columns: 4,
+          tilt: true,
+          items: [{ eyebrow: '', title: 'Feature Card', html: '<p>Short description</p>', href: '/' }],
         };
         break;
       case 'table':
         block = {
+          id,
           type: 'table',
-          title: 'Specification Table',
-          headers: ['Format', 'Status'],
-          rows: [['PDF/X-1a', 'Preferred']],
+          title: 'Comparison Table',
+          headers: ['Unit', 'Tier', 'Width', 'Height', 'Best for'],
+          rows: [['Example', 'Mid-Range', '850mm', '2150mm', 'Exhibitions']],
+          highlightFirstCol: true,
         };
         break;
+      case 'imageText':
+        block = {
+          id,
+          type: 'imageText',
+          imageUrl: '',
+          heading: 'Visual Feature',
+          html: '<p>Details...</p>',
+          iconList: [{ text: 'Key point 1' }],
+          imageSide: 'left',
+        };
+        break;
+      case 'faq':
+        block = {
+          id,
+          type: 'faq',
+          title: 'Frequently Asked Questions',
+          category: '',
+          items: [{ question: 'Sample question?', answerHtml: '<p>Answer...</p>' }],
+        };
+        break;
+      case 'downloadList':
+        block = {
+          id,
+          type: 'downloadList',
+          title: 'Artwork Templates',
+          groups: [{ title: 'Roller Banners', files: [{ label: '850mm Template', url: '', type: 'PDF' }] }],
+        };
+        break;
+      case 'cta':
+        block = {
+          id,
+          type: 'cta',
+          eyebrow: 'TRADE ONLY · ALWAYS',
+          heading: 'Ready to get started?',
+          buttonLabel: 'Request Quote',
+          buttonHref: '/quote',
+          style: 'torn_orange',
+        };
+        break;
+      case 'productGrid':
+        block = {
+          id,
+          type: 'productGrid',
+          eyebrow: 'POPULAR ITEMS',
+          heading: 'Featured Products',
+          rule: 'featured',
+          columns: 6,
+          maxItems: 12,
+        };
+        break;
+      case 'richText':
       default:
-        block = { type: 'richText', html: '<p>Enter HTML content...</p>' };
+        block = { id, type: 'richText', html: '<p>Write content here...</p>' };
+        break;
     }
     setDraft((prev) => ({ ...prev, blocks: [...(prev.blocks || []), block] }));
   };
 
   const updateBlock = (idx: number, nextBlock: PageBlock) => {
-    setDraft((prev) => {
-      const blocks = [...(prev.blocks || [])];
-      blocks[idx] = nextBlock;
-      return { ...prev, blocks };
-    });
-  };
-
-  const removeBlock = (idx: number) => {
     setDraft((prev) => ({
       ...prev,
-      blocks: (prev.blocks || []).filter((_, i) => i !== idx),
+      blocks: (prev.blocks || []).map((b, i) => (i === idx ? nextBlock : b)),
     }));
   };
 
-  const handleSave = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const moveBlock = (idx: number, dir: -1 | 1) => {
+    const target = idx + dir;
+    const list = draft.blocks || [];
+    if (target < 0 || target >= list.length) return;
+    const copy = [...list];
+    const [moved] = copy.splice(idx, 1);
+    copy.splice(target, 0, moved);
+    setDraft((prev) => ({ ...prev, blocks: copy }));
+  };
+
+  const duplicateBlock = (idx: number) => {
+    const list = draft.blocks || [];
+    const src = list[idx];
+    if (!src) return;
+    const copy = [...list];
+    copy.splice(idx + 1, 0, { ...src, id: `blk_${Date.now()}` });
+    setDraft((prev) => ({ ...prev, blocks: copy }));
+  };
+
+  const handleSave = async () => {
+    if (!draft.slug.trim() || !draft.title.trim()) {
+      alert('Slug and Title are required.');
+      return;
+    }
     setSaving(true);
     try {
       const saved = await saveAdminPage(draft);
       setPages((prev) => {
         const exists = prev.some((p) => p.slug === saved.slug);
-        return exists
-          ? prev.map((p) => (p.slug === saved.slug ? saved : p))
-          : [...prev, saved];
+        return exists ? prev.map((p) => (p.slug === saved.slug ? saved : p)) : [...prev, saved];
       });
       setDraft(saved);
-      flash(`Saved page "/${saved.slug}" & revalidated storefront.`);
+      flash(`Saved /pages/${saved.slug} & revalidated storefront.`);
     } catch (err: any) {
-      alert(err?.message || 'Failed to save page.');
+      alert(err?.message || 'Save failed.');
     } finally {
       setSaving(false);
     }
   };
 
   const handleDelete = async () => {
-    if (!draft.id) return;
-    if (!window.confirm(`Delete CMS page "${draft.title}"?`)) return;
-    try {
-      await deleteAdminPage(draft.id);
-      setPages((prev) => prev.filter((p) => p.id !== draft.id));
-      selectPresetOrPage(KNOWN_PAGE_PRESETS[0].slug);
-      flash('Page deleted.');
-    } catch (err: any) {
-      alert(err?.message || 'Failed to delete page.');
-    }
+    if (!draft.id && !pages.some((p) => p.slug === draft.slug)) return;
+    if (!window.confirm(`Delete page "/pages/${draft.slug}"?`)) return;
+    await deleteAdminPage(draft.id || draft.slug);
+    setPages((prev) => prev.filter((p) => p.slug !== draft.slug));
+    flash(`Deleted /pages/${draft.slug}.`);
   };
 
+  const allSlugs = Array.from(
+    new Set([...KNOWN_PAGE_PRESETS.map((k) => k.slug), ...pages.map((p) => p.slug)])
+  );
+
   return (
-    <div className="space-y-6 font-sans">
-      <div className="bg-white rounded-2xl border border-slate-200 p-5 flex flex-wrap items-center justify-between gap-4 shadow-xs">
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-base font-black text-slate-900 flex items-center gap-2">
-            <FileText weight="bold" className="h-5 w-5 text-[#012169]" />
-            <span>CMS Info &amp; Artwork Pages</span>
+          <h2 className="text-lg font-extrabold text-slate-900">
+            Page Builder (Department Landings, Artwork Hub &amp; Info Pages)
           </h2>
-          <p className="text-xs text-slate-500 mt-0.5">
-            Structured block editor for About, Delivery, Artwork Hub, Artwork Requirements, Setup Guide, and Legal pages.
+          <p className="text-xs text-slate-500">
+            Build landing pages at <code>/pages/&lt;slug&gt;</code> with Hero, Cards (3D tilt), Comparison Tables, Image+Text, FAQs, Downloads, Product Grids and Torn Orange CTAs.
           </p>
         </div>
-
-        <select
-          value={selectedSlug}
-          onChange={(e) => selectPresetOrPage(e.target.value)}
-          className="h-9 px-3 rounded-xl border border-slate-200 text-xs font-bold bg-white"
-        >
-          {KNOWN_PAGE_PRESETS.map((k) => {
-            const exists = pages.some((p) => p.slug === k.slug);
-            return (
-              <option key={k.slug} value={k.slug}>
-                {k.title} ({exists ? 'Saved' : 'Not Created'})
-              </option>
-            );
-          })}
-          {pages
-            .filter((p) => !KNOWN_PAGE_PRESETS.some((k) => k.slug === p.slug))
-            .map((p) => (
-              <option key={p.slug} value={p.slug}>
-                {p.title} (Custom)
-              </option>
-            ))}
-        </select>
+        <div className="flex items-center gap-2">
+          <a
+            href={`/pages/${encodeURIComponent(draft.slug)}`}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-xs font-bold text-slate-700 hover:bg-slate-50"
+          >
+            <ArrowSquareOut className="h-3.5 w-3.5" />
+            Preview
+          </a>
+          <Button type="button" size="sm" onClick={handleSave} disabled={saving}>
+            <FloppyDisk weight="bold" className="h-4 w-4 mr-1" />
+            {saving ? 'Saving...' : 'Save Page'}
+          </Button>
+        </div>
       </div>
 
       {notice && (
@@ -235,230 +296,603 @@ export function PageManager() {
         </div>
       )}
 
-      {loading ? (
-        <div className="bg-white rounded-2xl border border-slate-200 p-12 text-center text-xs text-slate-500">
-          Loading CMS pages...
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+        {/* Sidebar Page List */}
+        <div className="lg:col-span-3 rounded-2xl border border-slate-200 bg-white p-3 space-y-2">
+          <div className="flex gap-1.5">
+            <input
+              type="text"
+              value={customSlugInput}
+              onChange={(e) => setCustomSlugInput(e.target.value)}
+              placeholder="new-page-slug"
+              className="flex-1 h-8 px-2 rounded-lg border border-slate-200 text-xs font-mono"
+            />
+            <button
+              type="button"
+              onClick={() => {
+                const s = customSlugInput.trim().toLowerCase().replace(/[^a-z0-9-]+/g, '-');
+                if (!s) return;
+                selectPresetOrPage(s);
+                setCustomSlugInput('');
+              }}
+              className="px-2.5 h-8 rounded-lg bg-[#012169] text-white text-xs font-bold cursor-pointer"
+            >
+              +
+            </button>
+          </div>
+          <div className="max-h-[540px] overflow-y-auto divide-y divide-slate-100">
+            {loading ? (
+              <div className="p-3 text-xs text-slate-400">Loading pages...</div>
+            ) : (
+              allSlugs.map((sl) => {
+                const saved = pages.find((p) => p.slug === sl);
+                const preset = KNOWN_PAGE_PRESETS.find((k) => k.slug === sl);
+                return (
+                  <button
+                    key={sl}
+                    type="button"
+                    onClick={() => selectPresetOrPage(sl)}
+                    className={`w-full px-2.5 py-2 text-left rounded-lg transition-colors cursor-pointer ${
+                      selectedSlug === sl ? 'bg-blue-50 text-[#012169]' : 'hover:bg-slate-50 text-slate-700'
+                    }`}
+                  >
+                    <div className="text-xs font-bold truncate">
+                      {saved?.title || preset?.title || sl}
+                    </div>
+                    <div className="text-[10px] text-slate-400 font-mono">
+                      /pages/{sl} {saved ? `· ${saved.blocks?.length || 0} blocks` : '· unsaved'}
+                    </div>
+                  </button>
+                );
+              })
+            )}
+          </div>
         </div>
-      ) : (
-        <form
-          onSubmit={handleSave}
-          className="bg-white rounded-2xl border border-slate-200 p-5 space-y-5 shadow-xs"
-        >
-          <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
+
+        {/* Main Block Builder */}
+        <div className="lg:col-span-9 space-y-4">
+          <div className="p-4 rounded-2xl border border-slate-200 bg-white grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">Title *</label>
+              <label className="block text-[11px] font-bold text-slate-700 mb-1">Page Title *</label>
               <input
                 type="text"
-                required
                 value={draft.title}
-                onChange={(e) => setDraft((p) => ({ ...p, title: e.target.value }))}
-                className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs font-bold"
+                onChange={(e) => setDraft({ ...draft, title: e.target.value })}
+                className="w-full h-9 px-2.5 rounded-lg border border-slate-200 text-xs font-bold"
               />
             </div>
             <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">Slug *</label>
+              <label className="block text-[11px] font-bold text-slate-700 mb-1">Slug *</label>
               <input
                 type="text"
-                required
                 value={draft.slug}
-                onChange={(e) => setDraft((p) => ({ ...p, slug: e.target.value }))}
-                className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs font-mono"
+                onChange={(e) => setDraft({ ...draft, slug: e.target.value })}
+                className="w-full h-9 px-2.5 rounded-lg border border-slate-200 text-xs font-mono"
               />
             </div>
-            <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">Breadcrumb Label</label>
-              <input
-                type="text"
-                value={draft.breadcrumbLabel || ''}
-                onChange={(e) => setDraft((p) => ({ ...p, breadcrumbLabel: e.target.value }))}
-                className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs"
-              />
-            </div>
-            <div className="flex items-end pb-2">
-              <label className="flex items-center gap-2 text-xs font-bold text-slate-700">
+            <div className="flex items-end justify-between gap-2">
+              <label className="inline-flex items-center gap-2 text-xs font-bold text-slate-800 pb-2 cursor-pointer">
                 <input
                   type="checkbox"
                   checked={draft.isActive !== false}
-                  onChange={(e) => setDraft((p) => ({ ...p, isActive: e.target.checked }))}
+                  onChange={(e) => setDraft({ ...draft, isActive: e.target.checked })}
                 />
                 Published
               </label>
+              <button
+                type="button"
+                onClick={handleDelete}
+                className="px-2.5 py-1.5 rounded-lg border border-rose-200 text-rose-600 text-xs font-bold hover:bg-rose-50 cursor-pointer"
+              >
+                Delete Page
+              </button>
             </div>
           </div>
 
-          <div className="space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="text-xs font-black uppercase text-slate-700">
-                Page Content Blocks ({draft.blocks?.length || 0})
-              </span>
-              <div className="flex flex-wrap gap-1.5">
-                {(
-                  [
-                    'richText',
-                    'imageTextRow',
-                    'checklist',
-                    'twoColumn',
-                    'contentsList',
-                    'downloadList',
-                    'table',
-                  ] as const
-                ).map((bType) => (
-                  <button
-                    key={bType}
-                    type="button"
-                    onClick={() => addBlock(bType)}
-                    className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-[11px] font-bold text-slate-700 cursor-pointer"
-                  >
-                    + {bType}
-                  </button>
-                ))}
-              </div>
+          {/* Add Block Bar */}
+          <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 flex flex-wrap items-center justify-between gap-2">
+            <span className="text-xs font-bold text-slate-700">Page Blocks ({draft.blocks?.length || 0})</span>
+            <div className="flex items-center gap-2">
+              <select
+                value={newBlockType}
+                onChange={(e) => setNewBlockType(e.target.value as PageBlock['type'])}
+                className="h-8 px-2.5 rounded-lg border border-slate-200 bg-white text-xs font-semibold"
+              >
+                <option value="hero">Hero (with optional overlap cards)</option>
+                <option value="heading">Heading (Eyebrow + H2)</option>
+                <option value="richText">Rich Text / HTML</option>
+                <option value="cards">Feature Cards (3D Tilt)</option>
+                <option value="table">Comparison Table (Paste from Sheets)</option>
+                <option value="imageText">Image + Text / Icon List</option>
+                <option value="faq">FAQ Accordion</option>
+                <option value="downloadList">Download List (Templates)</option>
+                <option value="productGrid">Product Card Grid (6-col)</option>
+                <option value="cta">CTA Band (Torn Orange)</option>
+              </select>
+              <button
+                type="button"
+                onClick={() => addBlock(newBlockType)}
+                className="inline-flex items-center gap-1 px-3 h-8 rounded-lg bg-[#012169] text-white text-xs font-bold cursor-pointer"
+              >
+                <Plus weight="bold" className="h-3.5 w-3.5" />
+                Add Block
+              </button>
             </div>
+          </div>
 
+          {/* Block Editors */}
+          <div className="space-y-3">
             {(draft.blocks || []).map((block, bIdx) => (
               <div
-                key={bIdx}
-                className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2.5"
+                key={block.id || bIdx}
+                className={`p-4 rounded-2xl border space-y-3 ${
+                  block.hidden ? 'border-slate-200 bg-slate-50 opacity-65' : 'border-slate-200 bg-white'
+                }`}
               >
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-black uppercase text-[#012169]">
-                    Block {bIdx + 1}: {block.type}
+                <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-100">
+                  <span className="px-2 py-0.5 rounded bg-blue-50 text-[#012169] text-[10px] font-black uppercase">
+                    {block.type}
                   </span>
-                  <button
-                    type="button"
-                    onClick={() => removeBlock(bIdx)}
-                    className="text-rose-600 text-xs font-bold flex items-center gap-1 cursor-pointer"
-                  >
-                    <Trash className="h-3.5 w-3.5" />
-                    Remove
-                  </button>
+                  <div className="flex items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={() => updateBlock(bIdx, { ...block, hidden: !block.hidden })}
+                      className="p-1.5 rounded border border-slate-200 text-slate-600 cursor-pointer"
+                      title={block.hidden ? 'Show block' : 'Hide block'}
+                    >
+                      {block.hidden ? <EyeSlash className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => moveBlock(bIdx, -1)}
+                      disabled={bIdx === 0}
+                      className="p-1.5 rounded border border-slate-200 disabled:opacity-30 cursor-pointer"
+                    >
+                      <ArrowUp className="h-3.5 w-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => moveBlock(bIdx, 1)}
+                      disabled={bIdx === (draft.blocks?.length || 0) - 1}
+                      className="p-1.5 rounded border border-slate-200 disabled:opacity-30 cursor-pointer"
+                    >
+                      <ArrowDown className="h-3.5 w-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => duplicateBlock(bIdx)}
+                      className="p-1.5 rounded border border-slate-200 text-slate-600 cursor-pointer"
+                    >
+                      <Copy className="h-3.5 w-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setDraft((prev) => ({
+                          ...prev,
+                          blocks: (prev.blocks || []).filter((_, i) => i !== bIdx),
+                        }))
+                      }
+                      className="p-1.5 rounded border border-rose-200 text-rose-600 hover:bg-rose-50 cursor-pointer"
+                    >
+                      <Trash className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
                 </div>
 
-                {block.type === 'richText' && (
-                  <textarea
-                    rows={4}
-                    value={block.html}
-                    onChange={(e) =>
-                      updateBlock(bIdx, { ...block, html: e.target.value })
-                    }
-                    className="w-full p-2.5 rounded-lg border border-slate-200 bg-white text-xs font-mono"
-                  />
-                )}
-
-                {block.type === 'checklist' && (
-                  <div className="space-y-2">
-                    <div className="flex gap-2">
+                {block.type === 'hero' && (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <input
+                      type="text"
+                      value={block.eyebrow || ''}
+                      onChange={(e) => updateBlock(bIdx, { ...block, eyebrow: e.target.value })}
+                      placeholder="Eyebrow"
+                      className="h-8 px-2.5 rounded-lg border border-slate-200 text-xs"
+                    />
+                    <input
+                      type="text"
+                      value={block.heading || ''}
+                      onChange={(e) => updateBlock(bIdx, { ...block, heading: e.target.value })}
+                      placeholder="Hero Heading"
+                      className="h-8 px-2.5 rounded-lg border border-slate-200 text-xs font-bold"
+                    />
+                    <input
+                      type="text"
+                      value={block.text || ''}
+                      onChange={(e) => updateBlock(bIdx, { ...block, text: e.target.value })}
+                      placeholder="Subtitle / paragraph"
+                      className="sm:col-span-2 h-8 px-2.5 rounded-lg border border-slate-200 text-xs"
+                    />
+                    <div className="sm:col-span-2 flex gap-2">
                       <input
                         type="text"
-                        value={block.title || ''}
-                        onChange={(e) =>
-                          updateBlock(bIdx, { ...block, title: e.target.value })
-                        }
-                        placeholder="Title (e.g. Required)"
-                        className="flex-1 h-8 px-2.5 rounded border border-slate-200 text-xs bg-white"
+                        value={block.imageUrl || ''}
+                        onChange={(e) => updateBlock(bIdx, { ...block, imageUrl: e.target.value })}
+                        placeholder="Hero Background Image URL"
+                        className="flex-1 h-8 px-2.5 rounded-lg border border-slate-200 text-xs"
                       />
-                      <select
-                        value={block.tone}
-                        onChange={(e) =>
-                          updateBlock(bIdx, {
-                            ...block,
-                            tone: e.target.value as 'tick' | 'cross',
-                          })
-                        }
-                        className="h-8 px-2 rounded border border-slate-200 text-xs bg-white"
-                      >
-                        <option value="tick">Green Tick (Required)</option>
-                        <option value="cross">Red Cross (Not Accepted)</option>
-                      </select>
+                      <label className="inline-flex items-center gap-1 px-2.5 h-8 rounded-lg border border-slate-200 bg-slate-50 text-xs font-bold cursor-pointer">
+                        <UploadSimple className="h-3.5 w-3.5" />
+                        <span>Upload</span>
+                        <input
+                          type="file"
+                          accept="image/*"
+                          className="hidden"
+                          onChange={async (e) => {
+                            const f = e.target.files?.[0];
+                            if (!f) return;
+                            try {
+                              const url = await uploadImageFile(f);
+                              updateBlock(bIdx, { ...block, imageUrl: url });
+                            } catch {}
+                            e.target.value = '';
+                          }}
+                        />
+                      </label>
                     </div>
-                    <textarea
-                      rows={4}
-                      value={(block.items || []).join('\n')}
-                      onChange={(e) =>
-                        updateBlock(bIdx, {
-                          ...block,
-                          items: e.target.value.split('\n').filter((x) => x.trim().length > 0),
-                        })
-                      }
-                      placeholder="One checklist item per line"
-                      className="w-full p-2.5 rounded-lg border border-slate-200 bg-white text-xs"
-                    />
                   </div>
                 )}
 
-                {block.type === 'imageTextRow' && (
+                {block.type === 'heading' && (
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                    <input
+                      type="text"
+                      value={block.eyebrow || ''}
+                      onChange={(e) => updateBlock(bIdx, { ...block, eyebrow: e.target.value })}
+                      placeholder="Eyebrow"
+                      className="h-8 px-2.5 rounded-lg border border-slate-200 text-xs"
+                    />
+                    <input
+                      type="text"
+                      value={block.heading}
+                      onChange={(e) => updateBlock(bIdx, { ...block, heading: e.target.value })}
+                      placeholder="H2 Heading"
+                      className="h-8 px-2.5 rounded-lg border border-slate-200 text-xs font-bold"
+                    />
+                    <select
+                      value={block.align || 'left'}
+                      onChange={(e) =>
+                        updateBlock(bIdx, { ...block, align: e.target.value as 'left' | 'center' })
+                      }
+                      className="h-8 px-2 rounded-lg border border-slate-200 text-xs bg-white"
+                    >
+                      <option value="left">Left aligned</option>
+                      <option value="center">Centred</option>
+                    </select>
+                  </div>
+                )}
+
+                {block.type === 'richText' && (
+                  <textarea
+                    rows={5}
+                    value={block.html}
+                    onChange={(e) => updateBlock(bIdx, { ...block, html: e.target.value })}
+                    className="w-full px-3 py-2 rounded-lg border border-slate-200 text-xs font-mono"
+                  />
+                )}
+
+                {block.type === 'cards' && (
+                  <div className="space-y-2.5">
+                    <div className="flex items-center gap-4 text-xs">
+                      <label className="inline-flex items-center gap-1.5 font-semibold">
+                        <input
+                          type="checkbox"
+                          checked={block.tilt !== false}
+                          onChange={(e) => updateBlock(bIdx, { ...block, tilt: e.target.checked })}
+                        />
+                        3D Hover Tilt
+                      </label>
+                      <select
+                        value={block.columns || 4}
+                        onChange={(e) =>
+                          updateBlock(bIdx, { ...block, columns: Number(e.target.value) })
+                        }
+                        className="h-7 px-2 rounded border border-slate-200 bg-white text-xs"
+                      >
+                        <option value={2}>2 columns</option>
+                        <option value={3}>3 columns</option>
+                        <option value={4}>4 columns</option>
+                      </select>
+                    </div>
+                    {(block.items || []).map((it, iIdx) => (
+                      <div key={iIdx} className="p-2.5 rounded-lg bg-slate-50 border border-slate-200 grid grid-cols-1 sm:grid-cols-4 gap-2">
+                        <input
+                          type="text"
+                          value={it.eyebrow || ''}
+                          onChange={(e) =>
+                            updateBlock(bIdx, {
+                              ...block,
+                              items: block.items.map((x, k) =>
+                                k === iIdx ? { ...x, eyebrow: e.target.value } : x
+                              ),
+                            })
+                          }
+                          placeholder="Eyebrow"
+                          className="h-8 px-2 rounded border border-slate-200 bg-white text-xs"
+                        />
+                        <input
+                          type="text"
+                          value={it.title}
+                          onChange={(e) =>
+                            updateBlock(bIdx, {
+                              ...block,
+                              items: block.items.map((x, k) =>
+                                k === iIdx ? { ...x, title: e.target.value } : x
+                              ),
+                            })
+                          }
+                          placeholder="Card Title"
+                          className="h-8 px-2 rounded border border-slate-200 bg-white text-xs font-bold"
+                        />
+                        <input
+                          type="text"
+                          value={it.href || ''}
+                          onChange={(e) =>
+                            updateBlock(bIdx, {
+                              ...block,
+                              items: block.items.map((x, k) =>
+                                k === iIdx ? { ...x, href: e.target.value } : x
+                              ),
+                            })
+                          }
+                          placeholder="/product/..."
+                          className="h-8 px-2 rounded border border-slate-200 bg-white text-xs font-mono"
+                        />
+                        <input
+                          type="text"
+                          value={it.imageUrl || ''}
+                          onChange={(e) =>
+                            updateBlock(bIdx, {
+                              ...block,
+                              items: block.items.map((x, k) =>
+                                k === iIdx ? { ...x, imageUrl: e.target.value } : x
+                              ),
+                            })
+                          }
+                          placeholder="Image URL"
+                          className="h-8 px-2 rounded border border-slate-200 bg-white text-xs"
+                        />
+                        <input
+                          type="text"
+                          value={it.html || ''}
+                          onChange={(e) =>
+                            updateBlock(bIdx, {
+                              ...block,
+                              items: block.items.map((x, k) =>
+                                k === iIdx ? { ...x, html: e.target.value } : x
+                              ),
+                            })
+                          }
+                          placeholder="Short description / HTML"
+                          className="sm:col-span-3 h-8 px-2 rounded border border-slate-200 bg-white text-xs"
+                        />
+                        <button
+                          type="button"
+                          onClick={() =>
+                            updateBlock(bIdx, {
+                              ...block,
+                              items: block.items.filter((_, k) => k !== iIdx),
+                            })
+                          }
+                          className="text-xs font-bold text-rose-600 cursor-pointer"
+                        >
+                          Remove
+                        </button>
+                      </div>
+                    ))}
+                    <button
+                      type="button"
+                      onClick={() =>
+                        updateBlock(bIdx, {
+                          ...block,
+                          items: [...(block.items || []), { title: '', href: '/' }],
+                        })
+                      }
+                      className="text-xs font-bold text-[#012169] cursor-pointer"
+                    >
+                      + Add Feature Card
+                    </button>
+                  </div>
+                )}
+
+                {block.type === 'table' && (
                   <div className="space-y-2">
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <input
+                        type="text"
+                        value={block.title || ''}
+                        onChange={(e) => updateBlock(bIdx, { ...block, title: e.target.value })}
+                        placeholder="Table Title"
+                        className="flex-1 h-8 px-2.5 rounded-lg border border-slate-200 text-xs font-bold"
+                      />
+                      <label className="inline-flex items-center gap-1.5 text-xs font-semibold">
+                        <input
+                          type="checkbox"
+                          checked={block.highlightFirstCol !== false}
+                          onChange={(e) =>
+                            updateBlock(bIdx, { ...block, highlightFirstCol: e.target.checked })
+                          }
+                        />
+                        Highlight First Column
+                      </label>
+                    </div>
+                    <textarea
+                      rows={3}
+                      value={tsvInputs[bIdx] || ''}
+                      onChange={(e) => setTsvInputs((p) => ({ ...p, [bIdx]: e.target.value }))}
+                      placeholder="Paste tab-separated rows from Excel/Sheets (row 1 = headers) and click Apply..."
+                      className="w-full px-2.5 py-2 rounded-lg border border-slate-200 text-xs font-mono"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const raw = (tsvInputs[bIdx] || '').trim();
+                        if (!raw) return;
+                        const lines = raw.split(/\r?\n/).map((l) => l.split('\t').map((c) => c.trim()));
+                        if (lines.length > 0) {
+                          updateBlock(bIdx, {
+                            ...block,
+                            headers: lines[0],
+                            rows: lines.slice(1),
+                          });
+                          setTsvInputs((p) => ({ ...p, [bIdx]: '' }));
+                        }
+                      }}
+                      className="px-3 py-1 rounded-lg bg-slate-900 text-white text-xs font-bold cursor-pointer"
+                    >
+                      Apply Pasted Table
+                    </button>
+                    <div className="text-[11px] text-slate-500">
+                      Current: {block.headers?.length || 0} columns × {block.rows?.length || 0} rows
+                    </div>
+                  </div>
+                )}
+
+                {block.type === 'imageText' && (
+                  <div className="space-y-2">
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                       <input
                         type="text"
                         value={block.heading}
-                        onChange={(e) =>
-                          updateBlock(bIdx, { ...block, heading: e.target.value })
-                        }
+                        onChange={(e) => updateBlock(bIdx, { ...block, heading: e.target.value })}
                         placeholder="Heading"
-                        className="h-8 px-2.5 rounded border border-slate-200 text-xs bg-white"
+                        className="h-8 px-2.5 rounded-lg border border-slate-200 text-xs font-bold"
                       />
                       <input
                         type="text"
                         value={block.imageUrl}
-                        onChange={(e) =>
-                          updateBlock(bIdx, { ...block, imageUrl: e.target.value })
-                        }
-                        placeholder="Image URL"
-                        className="h-8 px-2.5 rounded border border-slate-200 text-xs bg-white"
+                        onChange={(e) => updateBlock(bIdx, { ...block, imageUrl: e.target.value })}
+                        placeholder="Image URL (opens modal on click)"
+                        className="h-8 px-2.5 rounded-lg border border-slate-200 text-xs"
                       />
+                      <select
+                        value={block.imageSide || 'left'}
+                        onChange={(e) =>
+                          updateBlock(bIdx, {
+                            ...block,
+                            imageSide: e.target.value as 'left' | 'right',
+                          })
+                        }
+                        className="h-8 px-2 rounded-lg border border-slate-200 text-xs bg-white"
+                      >
+                        <option value="left">Image Left</option>
+                        <option value="right">Image Right</option>
+                      </select>
                     </div>
                     <textarea
                       rows={3}
-                      value={block.html}
+                      value={(block.iconList || []).map((x) => x.text).join('\n')}
                       onChange={(e) =>
-                        updateBlock(bIdx, { ...block, html: e.target.value })
+                        updateBlock(bIdx, {
+                          ...block,
+                          iconList: e.target.value
+                            .split('\n')
+                            .filter(Boolean)
+                            .map((text) => ({ text })),
+                        })
                       }
-                      placeholder="Row HTML text"
-                      className="w-full p-2.5 rounded-lg border border-slate-200 bg-white text-xs"
+                      placeholder="Icon list items (1 per line)"
+                      className="w-full px-2.5 py-2 rounded-lg border border-slate-200 text-xs"
                     />
                   </div>
                 )}
 
-                {(block.type === 'twoColumn' ||
-                  block.type === 'contentsList' ||
-                  block.type === 'downloadList' ||
-                  block.type === 'table') && (
-                  <textarea
-                    rows={5}
-                    value={JSON.stringify(block, null, 2)}
-                    onChange={(e) => {
-                      try {
-                        const parsed = JSON.parse(e.target.value) as PageBlock;
-                        updateBlock(bIdx, parsed);
-                      } catch {}
-                    }}
-                    className="w-full p-2.5 rounded-lg border border-slate-200 bg-white text-[11px] font-mono"
-                  />
+                {block.type === 'faq' && (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <input
+                      type="text"
+                      value={block.title || ''}
+                      onChange={(e) => updateBlock(bIdx, { ...block, title: e.target.value })}
+                      placeholder="FAQ Section Title"
+                      className="h-8 px-2.5 rounded-lg border border-slate-200 text-xs font-bold"
+                    />
+                    <input
+                      type="text"
+                      value={block.category || ''}
+                      onChange={(e) => updateBlock(bIdx, { ...block, category: e.target.value })}
+                      placeholder="Pull FAQs by Category (e.g. Ordering, Delivery)"
+                      className="h-8 px-2.5 rounded-lg border border-slate-200 text-xs"
+                    />
+                  </div>
+                )}
+
+                {block.type === 'cta' && (
+                  <div className="grid grid-cols-1 sm:grid-cols-4 gap-2">
+                    <input
+                      type="text"
+                      value={block.eyebrow || ''}
+                      onChange={(e) => updateBlock(bIdx, { ...block, eyebrow: e.target.value })}
+                      placeholder="Eyebrow"
+                      className="h-8 px-2.5 rounded-lg border border-slate-200 text-xs"
+                    />
+                    <input
+                      type="text"
+                      value={block.heading}
+                      onChange={(e) => updateBlock(bIdx, { ...block, heading: e.target.value })}
+                      placeholder="Heading"
+                      className="h-8 px-2.5 rounded-lg border border-slate-200 text-xs font-bold"
+                    />
+                    <input
+                      type="text"
+                      value={block.buttonLabel || ''}
+                      onChange={(e) => updateBlock(bIdx, { ...block, buttonLabel: e.target.value })}
+                      placeholder="Button label"
+                      className="h-8 px-2.5 rounded-lg border border-slate-200 text-xs"
+                    />
+                    <input
+                      type="text"
+                      value={block.buttonHref || ''}
+                      onChange={(e) => updateBlock(bIdx, { ...block, buttonHref: e.target.value })}
+                      placeholder="Button URL"
+                      className="h-8 px-2.5 rounded-lg border border-slate-200 text-xs font-mono"
+                    />
+                  </div>
+                )}
+
+                {block.type === 'productGrid' && (
+                  <div className="grid grid-cols-1 sm:grid-cols-4 gap-2">
+                    <input
+                      type="text"
+                      value={block.eyebrow || ''}
+                      onChange={(e) => updateBlock(bIdx, { ...block, eyebrow: e.target.value })}
+                      placeholder="Eyebrow"
+                      className="h-8 px-2.5 rounded-lg border border-slate-200 text-xs"
+                    />
+                    <input
+                      type="text"
+                      value={block.heading || ''}
+                      onChange={(e) => updateBlock(bIdx, { ...block, heading: e.target.value })}
+                      placeholder="Heading"
+                      className="h-8 px-2.5 rounded-lg border border-slate-200 text-xs font-bold"
+                    />
+                    <select
+                      value={block.rule || 'featured'}
+                      onChange={(e) =>
+                        updateBlock(bIdx, {
+                          ...block,
+                          rule: e.target.value as 'featured' | 'new' | 'category' | 'manual',
+                        })
+                      }
+                      className="h-8 px-2 rounded-lg border border-slate-200 text-xs bg-white"
+                    >
+                      <option value="featured">Featured Products</option>
+                      <option value="new">New Products</option>
+                      <option value="category">By Category</option>
+                    </select>
+                    <input
+                      type="text"
+                      value={block.categoryName || ''}
+                      onChange={(e) => updateBlock(bIdx, { ...block, categoryName: e.target.value })}
+                      placeholder="Category Name (if By Category)"
+                      className="h-8 px-2.5 rounded-lg border border-slate-200 text-xs"
+                    />
+                  </div>
                 )}
               </div>
             ))}
           </div>
-
-          <div className="flex items-center justify-between pt-3 border-t border-slate-200">
-            <div>
-              {draft.id && (
-                <button
-                  type="button"
-                  onClick={handleDelete}
-                  className="text-xs font-bold text-rose-600 hover:underline cursor-pointer"
-                >
-                  Delete This Page
-                </button>
-              )}
-            </div>
-            <Button type="submit" variant="uk-blue" size="md" isLoading={saving}>
-              <FloppyDisk weight="bold" className="h-4 w-4 mr-1.5" />
-              <span>Save Page &amp; Revalidate</span>
-            </Button>
-          </div>
-        </form>
-      )}
+        </div>
+      </div>
     </div>
   );
 }

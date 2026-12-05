@@ -19,9 +19,17 @@ export async function POST(request: NextRequest) {
     }
 
     const body = await request.json();
-    const { name, email, phone, subject, message } = body;
+    const { firstName, surname, name, email, phone, telephone, subject, message } = body;
+    const resolvedName =
+      typeof name === 'string' && name.trim()
+        ? name.trim()
+        : `${String(firstName || '').trim()} ${String(surname || '').trim()}`.trim();
+    const resolvedPhone =
+      typeof phone === 'string' && phone.trim()
+        ? phone.trim()
+        : String(telephone || '').trim();
 
-    if (!name || typeof name !== 'string' || !name.trim() || name.trim().length > 120) {
+    if (!resolvedName || resolvedName.length > 120) {
       return NextResponse.json(
         { error: 'Please provide your full name (max 120 characters).' },
         { status: 400 }
@@ -40,7 +48,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    if (!phone || typeof phone !== 'string' || !phone.trim() || phone.trim().length > 40) {
+    if (!resolvedPhone || resolvedPhone.length > 40) {
       return NextResponse.json(
         { error: 'Please provide a valid contact phone number (max 40 characters).' },
         { status: 400 }
@@ -54,9 +62,9 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const cleanName = name.trim();
+    const cleanName = resolvedName;
     const cleanEmail = email.trim();
-    const cleanPhone = phone.trim();
+    const cleanPhone = resolvedPhone;
     const cleanSubject =
       (subject && typeof subject === 'string' ? subject.trim().slice(0, 200) : '') || 'General Enquiry';
     const cleanMessage = message.trim();

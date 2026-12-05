@@ -1073,7 +1073,7 @@ export interface PerSqmCalculationInput {
   finish?: {
     id?: string;
     name?: string;
-    surchargeType?: 'none' | 'per_sqm' | 'per_item' | 'percent' | 'ask';
+    surchargeType?: 'none' | 'per_sqm' | 'per_item' | 'per_metre_edge' | 'percent' | 'ask';
     surchargeValue?: number;
     surchargeGbp?: number;
     surchargePerSqm?: number;

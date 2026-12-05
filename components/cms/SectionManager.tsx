@@ -78,7 +78,7 @@ export function SectionManager({
   const [formSubtitle, setFormSubtitle] = useState('');
   const [formType, setFormType] = useState<DynamicSectionType>('tile_grid_4');
   const [formSourceType, setFormSourceType] = useState<
-    'category' | 'products' | 'new_items' | 'custom_tiles'
+    'category' | 'products' | 'new_items' | 'featured' | 'custom_tiles'
   >('category');
   const [formRows, setFormRows] = useState<number>(4);
   const [formLogoStripItems, setFormLogoStripItems] = useState<
@@ -91,6 +91,33 @@ export function SectionManager({
   const [formProductIds, setFormProductIds] = useState<string[]>([]);
   const [formOrder, setFormOrder] = useState<number>(sections.length + 1);
   const [formIsActive, setFormIsActive] = useState(true);
+
+  // Part B5 fields
+  const [formEyebrow, setFormEyebrow] = useState('');
+  const [formHeading, setFormHeading] = useState('');
+  const [formBody, setFormBody] = useState('');
+  const [formStartDate, setFormStartDate] = useState('');
+  const [formEndDate, setFormEndDate] = useState('');
+  const [formColumns, setFormColumns] = useState<number>(6);
+  const [formShowDivider, setFormShowDivider] = useState(true);
+  const [formHeroButtons, setFormHeroButtons] = useState<
+    Array<{ label: string; href: string; action?: 'link' | 'calculator'; style?: 'primary' | 'dark' | 'outline' }>
+  >([]);
+  const [formOverlapCards, setFormOverlapCards] = useState<
+    Array<{ imageUrl: string; title: string; subtitle?: string; href: string }>
+  >([]);
+  const [formFeatureCards, setFormFeatureCards] = useState<
+    Array<{ imageUrl?: string; title: string; subtitle?: string; description?: string; href: string; badge?: string }>
+  >([]);
+  const [formDepartmentButtons, setFormDepartmentButtons] = useState<
+    Array<{ label: string; href: string; imageUrl?: string }>
+  >([]);
+  const [formUspItems, setFormUspItems] = useState<
+    Array<{ icon: string; title: string; subtitle?: string; body?: string }>
+  >([]);
+  const [formCtaButtons, setFormCtaButtons] = useState<
+    Array<{ label: string; href: string; action?: 'link' | 'calculator' }>
+  >([]);
 
   // Search & filter states within modal
   const [categorySearch, setCategorySearch] = useState('');
@@ -153,6 +180,19 @@ export function SectionManager({
     setFormButtonText('Explore Range');
     setFormButtonUrl('/category/Materials');
     setFormBadgeText('London In-House Production');
+    setFormEyebrow('');
+    setFormHeading('');
+    setFormBody('');
+    setFormStartDate('');
+    setFormEndDate('');
+    setFormColumns(6);
+    setFormShowDivider(true);
+    setFormHeroButtons([{ label: 'Price Calculator', href: '#', action: 'calculator', style: 'primary' }]);
+    setFormOverlapCards([]);
+    setFormFeatureCards([]);
+    setFormDepartmentButtons([]);
+    setFormUspItems([]);
+    setFormCtaButtons([{ label: 'Request a Quote', href: '/contact', action: 'link' }]);
     setModalError('');
   };
 
@@ -175,10 +215,10 @@ export function SectionManager({
     const initialCats = (sec.categoryNames && sec.categoryNames.length > 0)
       ? sec.categoryNames
       : sec.categoryName
-      ? [sec.categoryName]
-      : categories.length > 0
-      ? [categories[0].name]
-      : [];
+        ? [sec.categoryName]
+        : categories.length > 0
+          ? [categories[0].name]
+          : [];
     setFormCategoryNames(initialCats);
     setFormProductIds(sec.productIds || []);
     setFormOrder(sec.order || 1);
@@ -195,6 +235,19 @@ export function SectionManager({
     setFormButtonText(sec.buttonText || 'Explore Range');
     setFormButtonUrl(sec.buttonUrl || '');
     setFormBadgeText(sec.badgeText || '');
+    setFormEyebrow(sec.eyebrow || '');
+    setFormHeading(sec.heading || '');
+    setFormBody(sec.body || '');
+    setFormStartDate(sec.startDate || '');
+    setFormEndDate(sec.endDate || '');
+    setFormColumns(sec.columns || 6);
+    setFormShowDivider(sec.showDivider !== false);
+    setFormHeroButtons(sec.heroButtons || []);
+    setFormOverlapCards(sec.overlapCards || []);
+    setFormFeatureCards(sec.featureCards || []);
+    setFormDepartmentButtons(sec.departmentButtons || []);
+    setFormUspItems(sec.uspItems || []);
+    setFormCtaButtons(sec.ctaButtons || []);
     setModalError('');
     setIsEditModalOpen(true);
   };
@@ -274,18 +327,31 @@ export function SectionManager({
   };
 
   const buildSectionPayload = () => {
-    const isMediaBanner = formType === 'split_banner' || formType === 'single_image';
+    const isMediaBanner =
+      formType === 'split_banner' || formType === 'single_image' || formType === 'hero';
     const isTileGrid =
       formType === 'tile_grid_4' ||
+      formType === 'product_grid' ||
       formType === 'horizontal_scroll' ||
       formType === 'grid_8_tiles';
     return {
       title: formTitle.trim(),
       subtitle: formSubtitle.trim() || undefined,
+      eyebrow: formEyebrow.trim() || undefined,
+      heading: formHeading.trim() || undefined,
+      body: formBody.trim() || undefined,
+      startDate: formStartDate.trim() || undefined,
+      endDate: formEndDate.trim() || undefined,
       type: formType,
       sourceType: isTileGrid ? formSourceType : undefined,
-      rows: formType === 'tile_grid_4' ? Number(formRows) || 4 : undefined,
-      maxTiles: formType === 'tile_grid_4' ? (Number(formRows) || 4) * 4 : undefined,
+      columns: formType === 'product_grid' ? Number(formColumns) || 6 : undefined,
+      rows: formType === 'tile_grid_4' || formType === 'product_grid' ? Number(formRows) || (formType === 'product_grid' ? 2 : 4) : undefined,
+      maxTiles:
+        formType === 'product_grid'
+          ? (Number(formColumns) || 6) * (Number(formRows) || 2)
+          : formType === 'tile_grid_4'
+          ? (Number(formRows) || 4) * 4
+          : undefined,
       categoryName:
         isTileGrid && formSourceType === 'category'
           ? formCategoryNames[0] || formCategoryName
@@ -293,13 +359,20 @@ export function SectionManager({
       categoryNames: isTileGrid && formSourceType === 'category' ? formCategoryNames : undefined,
       productIds: isTileGrid && formSourceType === 'products' ? formProductIds : undefined,
       logoStripItems: formType === 'logo_strip' ? formLogoStripItems.filter((l) => l.imageUrl) : undefined,
+      heroButtons: formType === 'hero' ? formHeroButtons.filter((b) => b.label.trim()) : undefined,
+      overlapCards: formType === 'hero' ? formOverlapCards.filter((c) => c.title.trim()) : undefined,
+      featureCards: formType === 'feature_cards' ? formFeatureCards.filter((c) => c.title.trim()) : undefined,
+      departmentButtons: formType === 'department_buttons' ? formDepartmentButtons.filter((d) => d.label.trim()) : undefined,
+      uspItems: formType === 'usp_row' ? formUspItems.filter((u) => u.title.trim()) : undefined,
+      ctaButtons: formType === 'cta_band' ? formCtaButtons.filter((b) => b.label.trim()) : undefined,
+      showDivider: formType === 'usp_row' ? formShowDivider : undefined,
       testimonialButtonText:
         formType === 'testimonial_and_links' ? formTestimonialBtnText.trim() || undefined : undefined,
       testimonialButtonUrl:
         formType === 'testimonial_and_links' ? formTestimonialBtnUrl.trim() || undefined : undefined,
-      backgroundColor: formType === 'split_banner' ? formBackgroundColor : undefined,
+      backgroundColor: formType === 'split_banner' || formType === 'cta_band' ? formBackgroundColor : undefined,
       imageUrl: isMediaBanner ? formImageUrl.trim() || undefined : undefined,
-      mobileImageUrl: formType === 'single_image' ? formMobileImageUrl.trim() || undefined : undefined,
+      mobileImageUrl: formType === 'single_image' || formType === 'hero' ? formMobileImageUrl.trim() || undefined : undefined,
       imageWidth: formType === 'single_image' ? formImageWidth : undefined,
       showSectionHeader: formType === 'single_image' ? formShowSectionHeader : undefined,
       layoutDirection: formType === 'split_banner' ? formLayoutDirection : undefined,
@@ -316,7 +389,12 @@ export function SectionManager({
     if (formType === 'single_image' && !formImageUrl.trim()) {
       return 'Please upload or provide an image URL for the Single Image section.';
     }
-    if (formType === 'tile_grid_4' || formType === 'horizontal_scroll' || formType === 'grid_8_tiles') {
+    if (
+      formType === 'tile_grid_4' ||
+      formType === 'product_grid' ||
+      formType === 'horizontal_scroll' ||
+      formType === 'grid_8_tiles'
+    ) {
       if (formSourceType === 'category' && formCategoryNames.length === 0) {
         return 'Please select at least one category for this section.';
       }
@@ -331,7 +409,7 @@ export function SectionManager({
     try {
       const headers = await getAdminAuthHeaders();
       await fetch('/api/landing-data', { method: 'POST', headers });
-    } catch {}
+    } catch { }
   };
 
   const handleSubmitAdd = async (e: React.FormEvent) => {
@@ -538,13 +616,12 @@ export function SectionManager({
                         setDraggedIdx(null);
                         setDragOverIdx(null);
                       }}
-                      className={`transition-colors ${
-                        isDraggingThis
-                          ? 'opacity-45 bg-blue-50/60'
-                          : isDragTarget
+                      className={`transition-colors ${isDraggingThis
+                        ? 'opacity-45 bg-blue-50/60'
+                        : isDragTarget
                           ? 'bg-blue-50/70 ring-2 ring-inset ring-[#012169]'
                           : 'hover:bg-slate-50/70'
-                      }`}
+                        }`}
                     >
                       {/* Drag Handle, Order Position & Top/Up/Down/Bottom Quick Controls */}
                       <td className="py-3.5 px-4">
@@ -638,6 +715,11 @@ export function SectionManager({
                             <span>Single Image ({sec.imageWidth === 'full_width' ? 'Full' : 'Framed'})</span>
                           </div>
                         )}
+                        {!['horizontal_scroll', 'grid_8_tiles', 'split_banner', 'single_image'].includes(sec.type) && (
+                          <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold border border-orange-200 bg-orange-50 text-orange-800 uppercase">
+                            {sec.type.replace(/_/g, ' ')}
+                          </span>
+                        )}
                       </td>
 
                       {/* Source Content / Details */}
@@ -659,8 +741,8 @@ export function SectionManager({
                                   ? `Link: ${sec.buttonUrl}`
                                   : 'Standalone Image'
                                 : sec.buttonText
-                                ? `CTA: "${sec.buttonText}"`
-                                : 'Feature Banner'}
+                                  ? `CTA: "${sec.buttonText}"`
+                                  : 'Feature Banner'}
                             </span>
                           </div>
                         ) : sec.sourceType === 'category' ? (
@@ -692,11 +774,10 @@ export function SectionManager({
                         <button
                           type="button"
                           onClick={() => handleToggleActive(sec)}
-                          className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold transition-all cursor-pointer ${
-                            sec.isActive
-                              ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                              : 'bg-slate-100 text-slate-500'
-                          }`}
+                          className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold transition-all cursor-pointer ${sec.isActive
+                            ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                            : 'bg-slate-100 text-slate-500'
+                            }`}
                         >
                           {sec.isActive ? (
                             <>
@@ -791,7 +872,7 @@ export function SectionManager({
                 required
                 value={formTitle}
                 onChange={(e) => setFormTitle(e.target.value)}
-                placeholder="e.g. Featured Banners & Signage"
+                placeholder="e.g. Popular Products"
                 className="w-full h-11 px-3.5 rounded-xl border border-slate-200 bg-white text-sm text-slate-900 focus:outline-hidden focus:border-[#012169]"
               />
             </div>
@@ -810,19 +891,92 @@ export function SectionManager({
             </div>
           </div>
 
+          {/* Part B5 Eyebrow, Display Heading & Optional Schedule */}
+          <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
+            <div>
+              <label className="block text-[11px] font-bold text-slate-600 mb-1">Eyebrow (Small Uppercase)</label>
+              <input
+                type="text"
+                value={formEyebrow}
+                onChange={(e) => setFormEyebrow(e.target.value)}
+                placeholder="e.g. BESTSELLERS"
+                className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs"
+              />
+            </div>
+            <div>
+              <label className="block text-[11px] font-bold text-slate-600 mb-1">Display Heading (Overrides Title)</label>
+              <input
+                type="text"
+                value={formHeading}
+                onChange={(e) => setFormHeading(e.target.value)}
+                placeholder="Optional H2"
+                className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs"
+              />
+            </div>
+            <div>
+              <label className="block text-[11px] font-bold text-slate-600 mb-1">Schedule Start (YYYY-MM-DD)</label>
+              <input
+                type="date"
+                value={formStartDate}
+                onChange={(e) => setFormStartDate(e.target.value)}
+                className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs"
+              />
+            </div>
+            <div>
+              <label className="block text-[11px] font-bold text-slate-600 mb-1">Schedule End (YYYY-MM-DD)</label>
+              <input
+                type="date"
+                value={formEndDate}
+                onChange={(e) => setFormEndDate(e.target.value)}
+                className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs"
+              />
+            </div>
+          </div>
+
           {/* 4 Layout Type Options */}
           <div>
             <label className="block text-xs font-bold text-slate-700 mb-2">
               Section Layout Type <span className="text-rose-500">*</span>
             </label>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+              {/* Part B5 Venture Redesign Section Types */}
+              {[
+                { id: 'hero', label: 'Hero + 4 Cards', desc: 'Full-width hero banner with CTAs & 4 overlapping cards.' },
+                { id: 'feature_cards', label: 'Feature Cards', desc: '2-up or 3-up photo feature cards row.' },
+                { id: 'department_buttons', label: 'Department Buttons', desc: '6 full-width department tiles.' },
+                { id: 'product_grid', label: '6-Col Product Grid', desc: 'Popular grid (6 cols × 2 rows = 12 tiles).' },
+                { id: 'usp_row', label: 'USP Icon Row', desc: '4-column USP icons + title + short copy.' },
+                { id: 'cta_band', label: 'Torn-Paper CTA Band', desc: 'Full-bleed orange torn-paper promo band.' },
+              ].map((opt) => (
+                <label
+                  key={opt.id}
+                  className={`flex flex-col p-3 rounded-xl border cursor-pointer transition-all ${
+                    formType === opt.id
+                      ? 'border-[#ff8a14] bg-orange-50/70 ring-2 ring-[#ff8a14]/20'
+                      : 'border-slate-200 bg-white hover:bg-slate-50'
+                  }`}
+                >
+                  <div className="flex items-center gap-2 mb-1">
+                    <input
+                      type="radio"
+                      name="sectionType"
+                      value={opt.id}
+                      checked={formType === opt.id}
+                      onChange={() => setFormType(opt.id as DynamicSectionType)}
+                      className="text-orange-600"
+                    />
+                    <span className="text-xs font-bold text-slate-900">{opt.label}</span>
+                  </div>
+                  <p className="text-[11px] text-slate-500 leading-tight">{opt.desc}</p>
+                </label>
+              ))}
+
               {/* Option 0: 4-Col Tile Grid (16 Tiles) */}
               <label
-                className={`flex flex-col p-3 rounded-xl border cursor-pointer transition-all ${
-                  formType === 'tile_grid_4'
-                    ? 'border-[#ff8a14] bg-orange-50/60 ring-2 ring-[#ff8a14]/20'
-                    : 'border-slate-200 bg-white hover:bg-slate-50'
-                }`}
+                className={`flex flex-col p-3 rounded-xl border cursor-pointer transition-all ${formType === 'tile_grid_4'
+                  ? 'border-[#ff8a14] bg-orange-50/60 ring-2 ring-[#ff8a14]/20'
+                  : 'border-slate-200 bg-white hover:bg-slate-50'
+                  }`}
               >
                 <div className="flex items-center gap-2 mb-1">
                   <input
@@ -843,11 +997,10 @@ export function SectionManager({
 
               {/* Option: Logo Strip */}
               <label
-                className={`flex flex-col p-3 rounded-xl border cursor-pointer transition-all ${
-                  formType === 'logo_strip'
-                    ? 'border-blue-600 bg-blue-50/50 ring-2 ring-blue-600/10'
-                    : 'border-slate-200 bg-white hover:bg-slate-50'
-                }`}
+                className={`flex flex-col p-3 rounded-xl border cursor-pointer transition-all ${formType === 'logo_strip'
+                  ? 'border-blue-600 bg-blue-50/50 ring-2 ring-blue-600/10'
+                  : 'border-slate-200 bg-white hover:bg-slate-50'
+                  }`}
               >
                 <div className="flex items-center gap-2 mb-1">
                   <input
@@ -868,11 +1021,10 @@ export function SectionManager({
 
               {/* Option: Testimonial & Trade Links */}
               <label
-                className={`flex flex-col p-3 rounded-xl border cursor-pointer transition-all ${
-                  formType === 'testimonial_and_links'
-                    ? 'border-indigo-600 bg-indigo-50/50 ring-2 ring-indigo-600/10'
-                    : 'border-slate-200 bg-white hover:bg-slate-50'
-                }`}
+                className={`flex flex-col p-3 rounded-xl border cursor-pointer transition-all ${formType === 'testimonial_and_links'
+                  ? 'border-indigo-600 bg-indigo-50/50 ring-2 ring-indigo-600/10'
+                  : 'border-slate-200 bg-white hover:bg-slate-50'
+                  }`}
               >
                 <div className="flex items-center gap-2 mb-1">
                   <input
@@ -893,11 +1045,10 @@ export function SectionManager({
 
               {/* Option 1: Auto Scroll Row */}
               <label
-                className={`flex flex-col p-3 rounded-xl border cursor-pointer transition-all ${
-                  formType === 'horizontal_scroll'
-                    ? 'border-blue-600 bg-blue-50/50 ring-2 ring-blue-600/10'
-                    : 'border-slate-200 bg-white hover:bg-slate-50'
-                }`}
+                className={`flex flex-col p-3 rounded-xl border cursor-pointer transition-all ${formType === 'horizontal_scroll'
+                  ? 'border-blue-600 bg-blue-50/50 ring-2 ring-blue-600/10'
+                  : 'border-slate-200 bg-white hover:bg-slate-50'
+                  }`}
               >
                 <div className="flex items-center gap-2 mb-1">
                   <input
@@ -918,11 +1069,10 @@ export function SectionManager({
 
               {/* Option 2: 8 Tiles Grid */}
               <label
-                className={`flex flex-col p-3 rounded-xl border cursor-pointer transition-all ${
-                  formType === 'grid_8_tiles'
-                    ? 'border-blue-600 bg-blue-50/50 ring-2 ring-blue-600/10'
-                    : 'border-slate-200 bg-white hover:bg-slate-50'
-                }`}
+                className={`flex flex-col p-3 rounded-xl border cursor-pointer transition-all ${formType === 'grid_8_tiles'
+                  ? 'border-blue-600 bg-blue-50/50 ring-2 ring-blue-600/10'
+                  : 'border-slate-200 bg-white hover:bg-slate-50'
+                  }`}
               >
                 <div className="flex items-center gap-2 mb-1">
                   <input
@@ -943,11 +1093,10 @@ export function SectionManager({
 
               {/* Option 3: Split Feature Banner */}
               <label
-                className={`flex flex-col p-3 rounded-xl border cursor-pointer transition-all ${
-                  formType === 'split_banner'
-                    ? 'border-emerald-600 bg-emerald-50/50 ring-2 ring-emerald-600/10'
-                    : 'border-slate-200 bg-white hover:bg-slate-50'
-                }`}
+                className={`flex flex-col p-3 rounded-xl border cursor-pointer transition-all ${formType === 'split_banner'
+                  ? 'border-emerald-600 bg-emerald-50/50 ring-2 ring-emerald-600/10'
+                  : 'border-slate-200 bg-white hover:bg-slate-50'
+                  }`}
               >
                 <div className="flex items-center gap-2 mb-1">
                   <input
@@ -968,11 +1117,10 @@ export function SectionManager({
 
               {/* Option 4: Single Image Banner */}
               <label
-                className={`flex flex-col p-3 rounded-xl border cursor-pointer transition-all ${
-                  formType === 'single_image'
-                    ? 'border-amber-600 bg-amber-50/50 ring-2 ring-amber-600/10'
-                    : 'border-slate-200 bg-white hover:bg-slate-50'
-                }`}
+                className={`flex flex-col p-3 rounded-xl border cursor-pointer transition-all ${formType === 'single_image'
+                  ? 'border-amber-600 bg-amber-50/50 ring-2 ring-amber-600/10'
+                  : 'border-slate-200 bg-white hover:bg-slate-50'
+                  }`}
               >
                 <div className="flex items-center gap-2 mb-1">
                   <input
@@ -992,6 +1140,445 @@ export function SectionManager({
               </label>
             </div>
           </div>
+
+          {/* ======================================================== */}
+          {/* CONDITIONAL: PART B5 SECTIONS                            */}
+          {/* ======================================================== */}
+          {formType === 'hero' && (
+            <div className="space-y-3 p-4 rounded-2xl bg-orange-50/40 border border-orange-200">
+              <h4 className="text-xs font-black uppercase tracking-wider text-slate-800">
+                Hero Banner &amp; 4 Overlapping Cards
+              </h4>
+              <div className="flex gap-2">
+                <input
+                  type="url"
+                  value={formImageUrl}
+                  onChange={(e) => setFormImageUrl(e.target.value)}
+                  placeholder="Hero background image URL"
+                  className="flex-1 h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs"
+                />
+                <button
+                  type="button"
+                  onClick={() => fileInputRef.current?.click()}
+                  className="h-9 px-3 rounded-lg bg-slate-900 text-white text-xs font-bold cursor-pointer"
+                >
+                  Upload Image
+                </button>
+              </div>
+              <textarea
+                rows={2}
+                value={formBody}
+                onChange={(e) => setFormBody(e.target.value)}
+                placeholder="Hero body copy"
+                className="w-full p-2.5 rounded-lg border border-slate-200 bg-white text-xs"
+              />
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] font-bold text-slate-700">Hero Buttons</span>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setFormHeroButtons([
+                        ...formHeroButtons,
+                        { label: 'Explore', href: '/pages/materials-substrates', action: 'link', style: 'primary' },
+                      ])
+                    }
+                    className="text-[11px] font-bold text-orange-700 cursor-pointer"
+                  >
+                    + Add Button
+                  </button>
+                </div>
+                {formHeroButtons.map((b, idx) => (
+                  <div key={idx} className="grid grid-cols-12 gap-1.5">
+                    <input
+                      value={b.label}
+                      onChange={(e) => {
+                        const next = [...formHeroButtons];
+                        next[idx] = { ...b, label: e.target.value };
+                        setFormHeroButtons(next);
+                      }}
+                      placeholder="Label"
+                      className="col-span-4 h-8 px-2 rounded border border-slate-200 bg-white text-xs"
+                    />
+                    <input
+                      value={b.href}
+                      onChange={(e) => {
+                        const next = [...formHeroButtons];
+                        next[idx] = { ...b, href: e.target.value };
+                        setFormHeroButtons(next);
+                      }}
+                      placeholder="/href"
+                      className="col-span-4 h-8 px-2 rounded border border-slate-200 bg-white text-xs"
+                    />
+                    <select
+                      value={b.action || 'link'}
+                      onChange={(e) => {
+                        const next = [...formHeroButtons];
+                        next[idx] = { ...b, action: e.target.value as 'link' | 'calculator' };
+                        setFormHeroButtons(next);
+                      }}
+                      className="col-span-3 h-8 px-1.5 rounded border border-slate-200 bg-white text-xs"
+                    >
+                      <option value="link">Link</option>
+                      <option value="calculator">Open Calculator</option>
+                    </select>
+                    <button
+                      type="button"
+                      onClick={() => setFormHeroButtons(formHeroButtons.filter((_, i) => i !== idx))}
+                      className="col-span-1 text-rose-500 text-xs font-bold cursor-pointer"
+                    >
+                      ×
+                    </button>
+                  </div>
+                ))}
+              </div>
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] font-bold text-slate-700">Overlapping Feature Cards (Up to 4)</span>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setFormOverlapCards([
+                        ...formOverlapCards,
+                        { imageUrl: '', title: '', subtitle: '', href: '/' },
+                      ])
+                    }
+                    className="text-[11px] font-bold text-orange-700 cursor-pointer"
+                  >
+                    + Add Card
+                  </button>
+                </div>
+                {formOverlapCards.map((c, idx) => (
+                  <div key={idx} className="grid grid-cols-12 gap-1.5">
+                    <input
+                      value={c.title}
+                      onChange={(e) => {
+                        const next = [...formOverlapCards];
+                        next[idx] = { ...c, title: e.target.value };
+                        setFormOverlapCards(next);
+                      }}
+                      placeholder="Card title"
+                      className="col-span-3 h-8 px-2 rounded border border-slate-200 bg-white text-xs"
+                    />
+                    <input
+                      value={c.subtitle || ''}
+                      onChange={(e) => {
+                        const next = [...formOverlapCards];
+                        next[idx] = { ...c, subtitle: e.target.value };
+                        setFormOverlapCards(next);
+                      }}
+                      placeholder="Subtitle"
+                      className="col-span-3 h-8 px-2 rounded border border-slate-200 bg-white text-xs"
+                    />
+                    <input
+                      value={c.href}
+                      onChange={(e) => {
+                        const next = [...formOverlapCards];
+                        next[idx] = { ...c, href: e.target.value };
+                        setFormOverlapCards(next);
+                      }}
+                      placeholder="/href"
+                      className="col-span-2 h-8 px-2 rounded border border-slate-200 bg-white text-xs"
+                    />
+                    <input
+                      value={c.imageUrl}
+                      onChange={(e) => {
+                        const next = [...formOverlapCards];
+                        next[idx] = { ...c, imageUrl: e.target.value };
+                        setFormOverlapCards(next);
+                      }}
+                      placeholder="Image URL"
+                      className="col-span-3 h-8 px-2 rounded border border-slate-200 bg-white text-xs"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setFormOverlapCards(formOverlapCards.filter((_, i) => i !== idx))}
+                      className="col-span-1 text-rose-500 text-xs font-bold cursor-pointer"
+                    >
+                      ×
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {formType === 'feature_cards' && (
+            <div className="space-y-2 p-4 rounded-2xl bg-slate-50 border border-slate-200">
+              <div className="flex items-center justify-between">
+                <h4 className="text-xs font-black uppercase tracking-wider text-slate-800">Feature Cards</h4>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setFormFeatureCards([
+                      ...formFeatureCards,
+                      { imageUrl: '', title: '', subtitle: '', href: '/', badge: '' },
+                    ])
+                  }
+                  className="text-xs font-bold text-orange-700 cursor-pointer"
+                >
+                  + Add Feature Card
+                </button>
+              </div>
+              {formFeatureCards.map((c, idx) => (
+                <div key={idx} className="grid grid-cols-12 gap-1.5">
+                  <input
+                    value={c.title}
+                    onChange={(e) => {
+                      const next = [...formFeatureCards];
+                      next[idx] = { ...c, title: e.target.value };
+                      setFormFeatureCards(next);
+                    }}
+                    placeholder="Title"
+                    className="col-span-3 h-8 px-2 rounded border border-slate-200 bg-white text-xs"
+                  />
+                  <input
+                    value={c.subtitle || ''}
+                    onChange={(e) => {
+                      const next = [...formFeatureCards];
+                      next[idx] = { ...c, subtitle: e.target.value };
+                      setFormFeatureCards(next);
+                    }}
+                    placeholder="Subtitle"
+                    className="col-span-3 h-8 px-2 rounded border border-slate-200 bg-white text-xs"
+                  />
+                  <input
+                    value={c.href}
+                    onChange={(e) => {
+                      const next = [...formFeatureCards];
+                      next[idx] = { ...c, href: e.target.value };
+                      setFormFeatureCards(next);
+                    }}
+                    placeholder="/href"
+                    className="col-span-2 h-8 px-2 rounded border border-slate-200 bg-white text-xs"
+                  />
+                  <input
+                    value={c.imageUrl || ''}
+                    onChange={(e) => {
+                      const next = [...formFeatureCards];
+                      next[idx] = { ...c, imageUrl: e.target.value };
+                      setFormFeatureCards(next);
+                    }}
+                    placeholder="Image URL"
+                    className="col-span-3 h-8 px-2 rounded border border-slate-200 bg-white text-xs"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setFormFeatureCards(formFeatureCards.filter((_, i) => i !== idx))}
+                    className="col-span-1 text-rose-500 text-xs font-bold cursor-pointer"
+                  >
+                    ×
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {formType === 'department_buttons' && (
+            <div className="space-y-2 p-4 rounded-2xl bg-slate-50 border border-slate-200">
+              <div className="flex items-center justify-between">
+                <h4 className="text-xs font-black uppercase tracking-wider text-slate-800">Department Buttons (6-Col Row)</h4>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setFormDepartmentButtons([
+                      ...formDepartmentButtons,
+                      { label: '', href: '/pages/', imageUrl: '' },
+                    ])
+                  }
+                  className="text-xs font-bold text-orange-700 cursor-pointer"
+                >
+                  + Add Department
+                </button>
+              </div>
+              {formDepartmentButtons.map((d, idx) => (
+                <div key={idx} className="grid grid-cols-12 gap-1.5">
+                  <input
+                    value={d.label}
+                    onChange={(e) => {
+                      const next = [...formDepartmentButtons];
+                      next[idx] = { ...d, label: e.target.value };
+                      setFormDepartmentButtons(next);
+                    }}
+                    placeholder="Department label"
+                    className="col-span-4 h-8 px-2 rounded border border-slate-200 bg-white text-xs"
+                  />
+                  <input
+                    value={d.href}
+                    onChange={(e) => {
+                      const next = [...formDepartmentButtons];
+                      next[idx] = { ...d, href: e.target.value };
+                      setFormDepartmentButtons(next);
+                    }}
+                    placeholder="/pages/roller-banners"
+                    className="col-span-4 h-8 px-2 rounded border border-slate-200 bg-white text-xs"
+                  />
+                  <input
+                    value={d.imageUrl || ''}
+                    onChange={(e) => {
+                      const next = [...formDepartmentButtons];
+                      next[idx] = { ...d, imageUrl: e.target.value };
+                      setFormDepartmentButtons(next);
+                    }}
+                    placeholder="Optional image URL"
+                    className="col-span-3 h-8 px-2 rounded border border-slate-200 bg-white text-xs"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setFormDepartmentButtons(formDepartmentButtons.filter((_, i) => i !== idx))}
+                    className="col-span-1 text-rose-500 text-xs font-bold cursor-pointer"
+                  >
+                    ×
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {formType === 'usp_row' && (
+            <div className="space-y-2 p-4 rounded-2xl bg-slate-50 border border-slate-200">
+              <div className="flex items-center justify-between">
+                <h4 className="text-xs font-black uppercase tracking-wider text-slate-800">USP Icon Row (4 Columns)</h4>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setFormUspItems([...formUspItems, { icon: 'truck', title: '', body: '' }])
+                  }
+                  className="text-xs font-bold text-orange-700 cursor-pointer"
+                >
+                  + Add USP
+                </button>
+              </div>
+              <label className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-700 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={formShowDivider}
+                  onChange={(e) => setFormShowDivider(e.target.checked)}
+                />
+                <span>Show top &amp; bottom dividers</span>
+              </label>
+              {formUspItems.map((u, idx) => (
+                <div key={idx} className="grid grid-cols-12 gap-1.5">
+                  <select
+                    value={u.icon}
+                    onChange={(e) => {
+                      const next = [...formUspItems];
+                      next[idx] = { ...u, icon: e.target.value };
+                      setFormUspItems(next);
+                    }}
+                    className="col-span-2 h-8 px-1.5 rounded border border-slate-200 bg-white text-xs"
+                  >
+                    <option value="truck">Truck</option>
+                    <option value="shield">Shield</option>
+                    <option value="award">Award</option>
+                    <option value="zap">Zap</option>
+                    <option value="clock">Clock</option>
+                    <option value="check">Check</option>
+                    <option value="printer">Printer</option>
+                    <option value="package">Package</option>
+                  </select>
+                  <input
+                    value={u.title}
+                    onChange={(e) => {
+                      const next = [...formUspItems];
+                      next[idx] = { ...u, title: e.target.value };
+                      setFormUspItems(next);
+                    }}
+                    placeholder="USP title"
+                    className="col-span-4 h-8 px-2 rounded border border-slate-200 bg-white text-xs"
+                  />
+                  <input
+                    value={u.body || u.subtitle || ''}
+                    onChange={(e) => {
+                      const next = [...formUspItems];
+                      next[idx] = { ...u, body: e.target.value, subtitle: e.target.value };
+                      setFormUspItems(next);
+                    }}
+                    placeholder="Short copy"
+                    className="col-span-5 h-8 px-2 rounded border border-slate-200 bg-white text-xs"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setFormUspItems(formUspItems.filter((_, i) => i !== idx))}
+                    className="col-span-1 text-rose-500 text-xs font-bold cursor-pointer"
+                  >
+                    ×
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {formType === 'cta_band' && (
+            <div className="space-y-2 p-4 rounded-2xl bg-orange-50/40 border border-orange-200">
+              <h4 className="text-xs font-black uppercase tracking-wider text-slate-800">Torn-Paper Orange CTA Band</h4>
+              <textarea
+                rows={2}
+                value={formBody}
+                onChange={(e) => setFormBody(e.target.value)}
+                placeholder="CTA band copy"
+                className="w-full p-2.5 rounded-lg border border-slate-200 bg-white text-xs"
+              />
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] font-bold text-slate-700">Buttons</span>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setFormCtaButtons([
+                      ...formCtaButtons,
+                      { label: 'Get Instant Quote', href: '/contact', action: 'link' },
+                    ])
+                  }
+                  className="text-xs font-bold text-orange-700 cursor-pointer"
+                >
+                  + Add Button
+                </button>
+              </div>
+              {formCtaButtons.map((b, idx) => (
+                <div key={idx} className="grid grid-cols-12 gap-1.5">
+                  <input
+                    value={b.label}
+                    onChange={(e) => {
+                      const next = [...formCtaButtons];
+                      next[idx] = { ...b, label: e.target.value };
+                      setFormCtaButtons(next);
+                    }}
+                    placeholder="Button label"
+                    className="col-span-4 h-8 px-2 rounded border border-slate-200 bg-white text-xs"
+                  />
+                  <input
+                    value={b.href}
+                    onChange={(e) => {
+                      const next = [...formCtaButtons];
+                      next[idx] = { ...b, href: e.target.value };
+                      setFormCtaButtons(next);
+                    }}
+                    placeholder="/contact"
+                    className="col-span-4 h-8 px-2 rounded border border-slate-200 bg-white text-xs"
+                  />
+                  <select
+                    value={b.action || 'link'}
+                    onChange={(e) => {
+                      const next = [...formCtaButtons];
+                      next[idx] = { ...b, action: e.target.value as 'link' | 'calculator' };
+                      setFormCtaButtons(next);
+                    }}
+                    className="col-span-3 h-8 px-1.5 rounded border border-slate-200 bg-white text-xs"
+                  >
+                    <option value="link">Link</option>
+                    <option value="calculator">Open Calculator</option>
+                  </select>
+                  <button
+                    type="button"
+                    onClick={() => setFormCtaButtons(formCtaButtons.filter((_, i) => i !== idx))}
+                    className="col-span-1 text-rose-500 text-xs font-bold cursor-pointer"
+                  >
+                    ×
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
 
           {/* ======================================================== */}
           {/* CONDITIONAL: SPLIT BANNER CONFIGURATION                  */}
@@ -1014,11 +1601,10 @@ export function SectionManager({
                       key={color.hex}
                       type="button"
                       onClick={() => setFormBackgroundColor(color.hex)}
-                      className={`h-7 px-2.5 rounded-lg text-[11px] font-bold flex items-center gap-1.5 border transition-all cursor-pointer ${
-                        formBackgroundColor.toLowerCase() === color.hex.toLowerCase()
-                          ? 'border-black ring-2 ring-[#012169]'
-                          : 'border-slate-200 hover:scale-105'
-                      }`}
+                      className={`h-7 px-2.5 rounded-lg text-[11px] font-bold flex items-center gap-1.5 border transition-all cursor-pointer ${formBackgroundColor.toLowerCase() === color.hex.toLowerCase()
+                        ? 'border-black ring-2 ring-[#012169]'
+                        : 'border-slate-200 hover:scale-105'
+                        }`}
                       style={{
                         backgroundColor: color.hex,
                         color: ['#f8fafc', '#f1f5f9'].includes(color.hex.toLowerCase()) ? '#000' : '#fff',
@@ -1056,11 +1642,10 @@ export function SectionManager({
                   <button
                     type="button"
                     onClick={() => setFormLayoutDirection('image_left')}
-                    className={`p-3 rounded-xl border text-xs font-bold flex items-center justify-center gap-2 cursor-pointer transition-all ${
-                      formLayoutDirection === 'image_left'
-                        ? 'border-[#012169] bg-white ring-2 ring-[#012169]/10 text-[#012169]'
-                        : 'border-slate-200 bg-white/50 text-slate-600 hover:bg-white'
-                    }`}
+                    className={`p-3 rounded-xl border text-xs font-bold flex items-center justify-center gap-2 cursor-pointer transition-all ${formLayoutDirection === 'image_left'
+                      ? 'border-[#012169] bg-white ring-2 ring-[#012169]/10 text-[#012169]'
+                      : 'border-slate-200 bg-white/50 text-slate-600 hover:bg-white'
+                      }`}
                   >
                     <span>🖼️ Picture on Left • Text on Right</span>
                   </button>
@@ -1068,11 +1653,10 @@ export function SectionManager({
                   <button
                     type="button"
                     onClick={() => setFormLayoutDirection('image_right')}
-                    className={`p-3 rounded-xl border text-xs font-bold flex items-center justify-center gap-2 cursor-pointer transition-all ${
-                      formLayoutDirection === 'image_right'
-                        ? 'border-[#012169] bg-white ring-2 ring-[#012169]/10 text-[#012169]'
-                        : 'border-slate-200 bg-white/50 text-slate-600 hover:bg-white'
-                    }`}
+                    className={`p-3 rounded-xl border text-xs font-bold flex items-center justify-center gap-2 cursor-pointer transition-all ${formLayoutDirection === 'image_right'
+                      ? 'border-[#012169] bg-white ring-2 ring-[#012169]/10 text-[#012169]'
+                      : 'border-slate-200 bg-white/50 text-slate-600 hover:bg-white'
+                      }`}
                   >
                     <span>Text on Left • 🖼️ Picture on Right</span>
                   </button>
@@ -1265,22 +1849,20 @@ export function SectionManager({
                     <button
                       type="button"
                       onClick={() => setFormImageWidth('contained')}
-                      className={`h-10 px-2.5 rounded-xl border text-xs font-bold cursor-pointer transition-all ${
-                        formImageWidth === 'contained'
-                          ? 'border-[#012169] bg-white text-[#012169] ring-2 ring-[#012169]/10'
-                          : 'border-slate-200 bg-white/70 text-slate-600 hover:bg-white'
-                      }`}
+                      className={`h-10 px-2.5 rounded-xl border text-xs font-bold cursor-pointer transition-all ${formImageWidth === 'contained'
+                        ? 'border-[#012169] bg-white text-[#012169] ring-2 ring-[#012169]/10'
+                        : 'border-slate-200 bg-white/70 text-slate-600 hover:bg-white'
+                        }`}
                     >
                       Framed (Rounded)
                     </button>
                     <button
                       type="button"
                       onClick={() => setFormImageWidth('full_width')}
-                      className={`h-10 px-2.5 rounded-xl border text-xs font-bold cursor-pointer transition-all ${
-                        formImageWidth === 'full_width'
-                          ? 'border-[#012169] bg-white text-[#012169] ring-2 ring-[#012169]/10'
-                          : 'border-slate-200 bg-white/70 text-slate-600 hover:bg-white'
-                      }`}
+                      className={`h-10 px-2.5 rounded-xl border text-xs font-bold cursor-pointer transition-all ${formImageWidth === 'full_width'
+                        ? 'border-[#012169] bg-white text-[#012169] ring-2 ring-[#012169]/10'
+                        : 'border-slate-200 bg-white/70 text-slate-600 hover:bg-white'
+                        }`}
                     >
                       Full Width
                     </button>
@@ -1410,289 +1992,303 @@ export function SectionManager({
           {/* CONDITIONAL: PRODUCTS SOURCE (FOR TILE GRID & SCROLLER)  */}
           {/* ======================================================== */}
           {(formType === 'tile_grid_4' ||
+            formType === 'product_grid' ||
             formType === 'horizontal_scroll' ||
             formType === 'grid_8_tiles') && (
             <div className="space-y-3 pt-2 border-t border-slate-100">
-              {formType === 'tile_grid_4' && (
-                <div className="flex items-center gap-3">
-                  <label className="text-xs font-bold text-slate-700">Number of Rows (4 tiles/row):</label>
-                  <input
-                    type="number"
-                    min={1}
-                    max={8}
-                    value={formRows}
-                    onChange={(e) => setFormRows(Math.max(1, Number(e.target.value) || 4))}
-                    className="w-20 h-8 px-2 rounded border border-slate-200 text-xs"
-                  />
+              {(formType === 'tile_grid_4' || formType === 'product_grid') && (
+                <div className="flex flex-wrap items-center gap-4">
+                  {formType === 'product_grid' && (
+                    <div className="flex items-center gap-2">
+                      <label className="text-xs font-bold text-slate-700">Columns (desktop):</label>
+                      <input
+                        type="number"
+                        min={2}
+                        max={6}
+                        value={formColumns}
+                        onChange={(e) => setFormColumns(Math.max(2, Math.min(6, Number(e.target.value) || 6)))}
+                        className="w-16 h-8 px-2 rounded border border-slate-200 text-xs"
+                      />
+                    </div>
+                  )}
+                  <div className="flex items-center gap-2">
+                    <label className="text-xs font-bold text-slate-700">Number of Rows:</label>
+                    <input
+                      type="number"
+                      min={1}
+                      max={8}
+                      value={formRows}
+                      onChange={(e) => setFormRows(Math.max(1, Number(e.target.value) || 2))}
+                      className="w-16 h-8 px-2 rounded border border-slate-200 text-xs"
+                    />
+                  </div>
                 </div>
               )}
               <label className="block text-xs font-bold text-slate-700">
                 Products Source <span className="text-rose-500">*</span>
               </label>
-              <div className="flex flex-wrap gap-4">
-                <label className="flex items-center gap-2 text-xs font-semibold text-slate-800 cursor-pointer">
-                  <input
-                    type="radio"
-                    name="sourceType"
-                    value="category"
-                    checked={formSourceType === 'category'}
-                    onChange={() => setFormSourceType('category')}
-                    className="text-blue-600"
-                  />
-                  <span>By Category</span>
-                </label>
+                <div className="flex flex-wrap gap-4">
+                  <label className="flex items-center gap-2 text-xs font-semibold text-slate-800 cursor-pointer">
+                    <input
+                      type="radio"
+                      name="sourceType"
+                      value="category"
+                      checked={formSourceType === 'category'}
+                      onChange={() => setFormSourceType('category')}
+                      className="text-blue-600"
+                    />
+                    <span>By Category</span>
+                  </label>
 
-                <label className="flex items-center gap-2 text-xs font-semibold text-slate-800 cursor-pointer">
-                  <input
-                    type="radio"
-                    name="sourceType"
-                    value="products"
-                    checked={formSourceType === 'products'}
-                    onChange={() => setFormSourceType('products')}
-                    className="text-blue-600"
-                  />
-                  <span>Pick Specific Products</span>
-                </label>
+                  <label className="flex items-center gap-2 text-xs font-semibold text-slate-800 cursor-pointer">
+                    <input
+                      type="radio"
+                      name="sourceType"
+                      value="products"
+                      checked={formSourceType === 'products'}
+                      onChange={() => setFormSourceType('products')}
+                      className="text-blue-600"
+                    />
+                    <span>Pick Specific Products</span>
+                  </label>
 
-                <label className="flex items-center gap-2 text-xs font-semibold text-slate-800 cursor-pointer">
-                  <input
-                    type="radio"
-                    name="sourceType"
-                    value="new_items"
-                    checked={formSourceType === 'new_items'}
-                    onChange={() => setFormSourceType('new_items')}
-                    className="text-blue-600"
-                  />
-                  <span>All &ldquo;NEW&rdquo; Items</span>
-                </label>
-              </div>
+                  <label className="flex items-center gap-2 text-xs font-semibold text-slate-800 cursor-pointer">
+                    <input
+                      type="radio"
+                      name="sourceType"
+                      value="new_items"
+                      checked={formSourceType === 'new_items'}
+                      onChange={() => setFormSourceType('new_items')}
+                      className="text-blue-600"
+                    />
+                    <span>All &ldquo;NEW&rdquo; Items</span>
+                  </label>
+                </div>
 
-              {formSourceType === 'category' ? (
-                <div className="space-y-2.5">
-                  <div className="flex items-center justify-between">
-                    <label className="block text-[11px] font-bold text-slate-700">
-                      Select Categories ({formCategoryNames.length} selected)
-                    </label>
-                    <div className="flex items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={handleSelectAllCategories}
-                        className="text-[11px] font-bold text-[#012169] hover:underline cursor-pointer"
-                      >
-                        Select All ({categories.length})
-                      </button>
-                      <span className="text-slate-300">•</span>
-                      <button
-                        type="button"
-                        onClick={handleClearCategories}
-                        className="text-[11px] font-bold text-slate-500 hover:text-slate-800 cursor-pointer"
-                      >
-                        Clear
-                      </button>
-                    </div>
-                  </div>
-
-                  {/* Selected Categories Badge Chips */}
-                  {formCategoryNames.length > 0 && (
-                    <div className="flex flex-wrap gap-1.5 p-2 bg-slate-100/70 rounded-xl border border-slate-200">
-                      {formCategoryNames.map((catName) => (
-                        <span
-                          key={catName}
-                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-xs font-bold text-slate-800 shadow-2xs"
+                {formSourceType === 'category' ? (
+                  <div className="space-y-2.5">
+                    <div className="flex items-center justify-between">
+                      <label className="block text-[11px] font-bold text-slate-700">
+                        Select Categories ({formCategoryNames.length} selected)
+                      </label>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={handleSelectAllCategories}
+                          className="text-[11px] font-bold text-[#012169] hover:underline cursor-pointer"
                         >
-                          <span>{catName}</span>
-                          <button
-                            type="button"
-                            onClick={() => handleToggleCategory(catName)}
-                            className="p-0.5 hover:bg-slate-100 rounded text-slate-400 hover:text-rose-600 cursor-pointer"
+                          Select All ({categories.length})
+                        </button>
+                        <span className="text-slate-300">•</span>
+                        <button
+                          type="button"
+                          onClick={handleClearCategories}
+                          className="text-[11px] font-bold text-slate-500 hover:text-slate-800 cursor-pointer"
+                        >
+                          Clear
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* Selected Categories Badge Chips */}
+                    {formCategoryNames.length > 0 && (
+                      <div className="flex flex-wrap gap-1.5 p-2 bg-slate-100/70 rounded-xl border border-slate-200">
+                        {formCategoryNames.map((catName) => (
+                          <span
+                            key={catName}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-xs font-bold text-slate-800 shadow-2xs"
                           >
-                            <X weight="bold" className="h-3 w-3" />
-                          </button>
-                        </span>
-                      ))}
-                    </div>
-                  )}
+                            <span>{catName}</span>
+                            <button
+                              type="button"
+                              onClick={() => handleToggleCategory(catName)}
+                              className="p-0.5 hover:bg-slate-100 rounded text-slate-400 hover:text-rose-600 cursor-pointer"
+                            >
+                              <X weight="bold" className="h-3 w-3" />
+                            </button>
+                          </span>
+                        ))}
+                      </div>
+                    )}
 
-                  {/* Category Search Filter */}
-                  {categories.length > 5 && (
-                    <div className="relative">
-                      <MagnifyingGlass weight="bold" className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400" />
-                      <input
-                        type="text"
-                        value={categorySearch}
-                        onChange={(e) => setCategorySearch(e.target.value)}
-                        placeholder="Search categories..."
-                        className="w-full h-8 pl-8 pr-3 text-xs bg-white border border-slate-200 rounded-lg focus:outline-hidden focus:border-[#012169]"
-                      />
-                    </div>
-                  )}
+                    {/* Category Search Filter */}
+                    {categories.length > 5 && (
+                      <div className="relative">
+                        <MagnifyingGlass weight="bold" className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400" />
+                        <input
+                          type="text"
+                          value={categorySearch}
+                          onChange={(e) => setCategorySearch(e.target.value)}
+                          placeholder="Search categories..."
+                          className="w-full h-8 pl-8 pr-3 text-xs bg-white border border-slate-200 rounded-lg focus:outline-hidden focus:border-[#012169]"
+                        />
+                      </div>
+                    )}
 
-                  {/* Category Selection Checklist - Existing Categories Only */}
-                  <div className="max-h-56 overflow-y-auto p-2 rounded-xl border border-slate-200 bg-slate-50 space-y-1.5">
-                    {categories
-                      .filter((c) => c && c.name && (!categorySearch.trim() || c.name.toLowerCase().includes(categorySearch.toLowerCase().trim())))
-                      .map((c) => {
-                        const isChecked = formCategoryNames.includes(c.name);
-                        const prodCount = products.filter(
-                          (p) => p.category && p.category.toLowerCase().trim() === c.name.toLowerCase().trim()
-                        ).length;
+                    {/* Category Selection Checklist - Existing Categories Only */}
+                    <div className="max-h-56 overflow-y-auto p-2 rounded-xl border border-slate-200 bg-slate-50 space-y-1.5">
+                      {categories
+                        .filter((c) => c && c.name && (!categorySearch.trim() || c.name.toLowerCase().includes(categorySearch.toLowerCase().trim())))
+                        .map((c) => {
+                          const isChecked = formCategoryNames.includes(c.name);
+                          const prodCount = products.filter(
+                            (p) => p.category && p.category.toLowerCase().trim() === c.name.toLowerCase().trim()
+                          ).length;
 
-                        return (
-                          <label
-                            key={c.name}
-                            className={`flex items-center justify-between p-2 rounded-xl text-xs cursor-pointer transition-colors ${
-                              isChecked
+                          return (
+                            <label
+                              key={c.name}
+                              className={`flex items-center justify-between p-2 rounded-xl text-xs cursor-pointer transition-colors ${isChecked
                                 ? 'bg-blue-50 text-blue-900 font-bold border border-blue-200 shadow-2xs'
                                 : 'bg-white hover:bg-slate-100 text-slate-700 border border-slate-200/60'
-                            }`}
-                          >
-                            <div className="flex items-center gap-2.5 truncate">
-                              <input
-                                type="checkbox"
-                                checked={isChecked}
-                                onChange={() => handleToggleCategory(c.name)}
-                                className="rounded border-slate-300 text-blue-600 h-4 w-4 shrink-0"
-                              />
-                              {/* Category Cover Image Preview */}
-                              <div className="h-8 w-8 rounded-lg bg-slate-100 overflow-hidden shrink-0 border border-slate-200 flex items-center justify-center">
-                                {c.imageUrl ? (
-                                  <img
-                                    src={c.imageUrl}
-                                    alt={c.name}
-                                    className="h-full w-full object-cover"
-                                  />
-                                ) : (
-                                  <SquaresFour weight="bold" className="h-4 w-4 text-slate-400" />
-                                )}
+                                }`}
+                            >
+                              <div className="flex items-center gap-2.5 truncate">
+                                <input
+                                  type="checkbox"
+                                  checked={isChecked}
+                                  onChange={() => handleToggleCategory(c.name)}
+                                  className="rounded border-slate-300 text-blue-600 h-4 w-4 shrink-0"
+                                />
+                                {/* Category Cover Image Preview */}
+                                <div className="h-8 w-8 rounded-lg bg-slate-100 overflow-hidden shrink-0 border border-slate-200 flex items-center justify-center">
+                                  {c.imageUrl ? (
+                                    <img
+                                      src={c.imageUrl}
+                                      alt={c.name}
+                                      className="h-full w-full object-cover"
+                                    />
+                                  ) : (
+                                    <SquaresFour weight="bold" className="h-4 w-4 text-slate-400" />
+                                  )}
+                                </div>
+                                <span className="truncate">{c.name}</span>
                               </div>
-                              <span className="truncate">{c.name}</span>
-                            </div>
-                            <span className="text-[10px] text-slate-400 shrink-0 ml-2 font-medium">
-                              {prodCount} products
-                            </span>
-                          </label>
-                        );
-                      })}
-                  </div>
-                  <span className="text-[11px] text-slate-500 block">
-                    Selected categories with their cover images will be showcased in this section on the landing page.
-                  </span>
-                </div>
-              ) : (
-                <div className="space-y-2.5">
-                  <div className="flex items-center justify-between">
-                    <label className="block text-[11px] font-bold text-slate-700">
-                      Select Products ({formProductIds.length} selected{formType === 'grid_8_tiles' ? ' — recommended 8 for 2x4' : ''})
-                    </label>
-                    <div className="flex items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const filtered = products
-                            .filter((p) => {
-                              const matchesSearch = !productSearch.trim() ||
-                                p.title.toLowerCase().includes(productSearch.toLowerCase().trim()) ||
-                                (p.slug && p.slug.toLowerCase().includes(productSearch.toLowerCase().trim()));
-                              const matchesCat = productCategoryFilter === 'All' ||
-                                (p.category && p.category.toLowerCase().trim() === productCategoryFilter.toLowerCase().trim());
-                              return matchesSearch && matchesCat;
-                            })
-                            .map((p) => p.id || p.slug);
-                          handleSelectAllFilteredProducts(filtered);
-                        }}
-                        className="text-[11px] font-bold text-[#012169] hover:underline cursor-pointer"
-                      >
-                        Select All Filtered
-                      </button>
-                      <span className="text-slate-300">•</span>
-                      <button
-                        type="button"
-                        onClick={handleClearProductSelection}
-                        className="text-[11px] font-bold text-slate-500 hover:text-slate-800 cursor-pointer"
-                      >
-                        Clear
-                      </button>
+                              <span className="text-[10px] text-slate-400 shrink-0 ml-2 font-medium">
+                                {prodCount} products
+                              </span>
+                            </label>
+                          );
+                        })}
                     </div>
+                    <span className="text-[11px] text-slate-500 block">
+                      Selected categories with their cover images will be showcased in this section on the landing page.
+                    </span>
                   </div>
-
-                  {/* Search and Category Filter Bar */}
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                    <div className="relative">
-                      <MagnifyingGlass weight="bold" className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400" />
-                      <input
-                        type="text"
-                        value={productSearch}
-                        onChange={(e) => setProductSearch(e.target.value)}
-                        placeholder="Search products by title..."
-                        className="w-full h-8 pl-8 pr-3 text-xs bg-white border border-slate-200 rounded-lg focus:outline-hidden focus:border-[#012169]"
-                      />
+                ) : (
+                  <div className="space-y-2.5">
+                    <div className="flex items-center justify-between">
+                      <label className="block text-[11px] font-bold text-slate-700">
+                        Select Products ({formProductIds.length} selected{formType === 'grid_8_tiles' ? ' — recommended 8 for 2x4' : ''})
+                      </label>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const filtered = products
+                              .filter((p) => {
+                                const matchesSearch = !productSearch.trim() ||
+                                  p.title.toLowerCase().includes(productSearch.toLowerCase().trim()) ||
+                                  (p.slug && p.slug.toLowerCase().includes(productSearch.toLowerCase().trim()));
+                                const matchesCat = productCategoryFilter === 'All' ||
+                                  (p.category && p.category.toLowerCase().trim() === productCategoryFilter.toLowerCase().trim());
+                                return matchesSearch && matchesCat;
+                              })
+                              .map((p) => p.id || p.slug);
+                            handleSelectAllFilteredProducts(filtered);
+                          }}
+                          className="text-[11px] font-bold text-[#012169] hover:underline cursor-pointer"
+                        >
+                          Select All Filtered
+                        </button>
+                        <span className="text-slate-300">•</span>
+                        <button
+                          type="button"
+                          onClick={handleClearProductSelection}
+                          className="text-[11px] font-bold text-slate-500 hover:text-slate-800 cursor-pointer"
+                        >
+                          Clear
+                        </button>
+                      </div>
                     </div>
 
-                    <select
-                      value={productCategoryFilter}
-                      onChange={(e) => setProductCategoryFilter(e.target.value)}
-                      className="w-full h-8 px-2 text-xs bg-white border border-slate-200 rounded-lg focus:outline-hidden focus:border-[#012169]"
-                    >
-                      <option value="All">All Categories ({products.length} products)</option>
-                      {categories.map((c) => (
-                        <option key={c.name} value={c.name}>
-                          {c.name}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
+                    {/* Search and Category Filter Bar */}
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      <div className="relative">
+                        <MagnifyingGlass weight="bold" className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400" />
+                        <input
+                          type="text"
+                          value={productSearch}
+                          onChange={(e) => setProductSearch(e.target.value)}
+                          placeholder="Search products by title..."
+                          className="w-full h-8 pl-8 pr-3 text-xs bg-white border border-slate-200 rounded-lg focus:outline-hidden focus:border-[#012169]"
+                        />
+                      </div>
 
-                  {/* Product Checklist */}
-                  <div className="max-h-56 overflow-y-auto p-2 rounded-xl border border-slate-200 bg-slate-50 space-y-1">
-                    {products
-                      .filter((p) => {
-                        const matchesSearch = !productSearch.trim() ||
-                          p.title.toLowerCase().includes(productSearch.toLowerCase().trim()) ||
-                          (p.slug && p.slug.toLowerCase().includes(productSearch.toLowerCase().trim()));
-                        const matchesCat = productCategoryFilter === 'All' ||
-                          (p.category && p.category.toLowerCase().trim() === productCategoryFilter.toLowerCase().trim());
-                        return matchesSearch && matchesCat;
-                      })
-                      .map((p) => {
-                        const prodKey = p.id || p.slug;
-                        const isChecked = formProductIds.includes(prodKey);
+                      <select
+                        value={productCategoryFilter}
+                        onChange={(e) => setProductCategoryFilter(e.target.value)}
+                        className="w-full h-8 px-2 text-xs bg-white border border-slate-200 rounded-lg focus:outline-hidden focus:border-[#012169]"
+                      >
+                        <option value="All">All Categories ({products.length} products)</option>
+                        {categories.map((c) => (
+                          <option key={c.name} value={c.name}>
+                            {c.name}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
 
-                        return (
-                          <label
-                            key={prodKey}
-                            className={`flex items-center justify-between p-2 rounded-lg text-xs cursor-pointer transition-colors ${
-                              isChecked
+                    {/* Product Checklist */}
+                    <div className="max-h-56 overflow-y-auto p-2 rounded-xl border border-slate-200 bg-slate-50 space-y-1">
+                      {products
+                        .filter((p) => {
+                          const matchesSearch = !productSearch.trim() ||
+                            p.title.toLowerCase().includes(productSearch.toLowerCase().trim()) ||
+                            (p.slug && p.slug.toLowerCase().includes(productSearch.toLowerCase().trim()));
+                          const matchesCat = productCategoryFilter === 'All' ||
+                            (p.category && p.category.toLowerCase().trim() === productCategoryFilter.toLowerCase().trim());
+                          return matchesSearch && matchesCat;
+                        })
+                        .map((p) => {
+                          const prodKey = p.id || p.slug;
+                          const isChecked = formProductIds.includes(prodKey);
+
+                          return (
+                            <label
+                              key={prodKey}
+                              className={`flex items-center justify-between p-2 rounded-lg text-xs cursor-pointer transition-colors ${isChecked
                                 ? 'bg-blue-50 text-blue-900 font-bold border border-blue-200'
                                 : 'bg-white hover:bg-slate-100 text-slate-700'
-                            }`}
-                          >
-                            <div className="flex items-center gap-2.5 truncate">
-                              <input
-                                type="checkbox"
-                                checked={isChecked}
-                                onChange={() => handleToggleProduct(prodKey)}
-                                className="rounded border-slate-300 text-blue-600 h-4 w-4"
-                              />
-                              {p.images && p.images[0] && (
-                                <img
-                                  src={p.images[0]}
-                                  alt=""
-                                  className="h-6 w-6 rounded object-cover border border-slate-200 shrink-0"
+                                }`}
+                            >
+                              <div className="flex items-center gap-2.5 truncate">
+                                <input
+                                  type="checkbox"
+                                  checked={isChecked}
+                                  onChange={() => handleToggleProduct(prodKey)}
+                                  className="rounded border-slate-300 text-blue-600 h-4 w-4"
                                 />
-                              )}
-                              <span className="truncate">{p.title}</span>
-                            </div>
-                            <span className="text-[10px] text-slate-400 shrink-0 ml-2 font-mono">
-                              £{p.price} • {p.category}
-                            </span>
-                          </label>
-                        );
-                      })}
+                                {p.images && p.images[0] && (
+                                  <img
+                                    src={p.images[0]}
+                                    alt=""
+                                    className="h-6 w-6 rounded object-cover border border-slate-200 shrink-0"
+                                  />
+                                )}
+                                <span className="truncate">{p.title}</span>
+                              </div>
+                              <span className="text-[10px] text-slate-400 shrink-0 ml-2 font-mono">
+                                £{p.price} • {p.category}
+                              </span>
+                            </label>
+                          );
+                        })}
+                    </div>
                   </div>
-                </div>
-              )}
-            </div>
-          )}
+                )}
+              </div>
+            )}
 
           {/* Position Order & Active Status */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2 border-t border-slate-100">

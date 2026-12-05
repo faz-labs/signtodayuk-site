@@ -1,19 +1,33 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import { CategoryConfig, Product, ProductInput } from '@/lib/types';
+import {
+  CategoryConfig,
+  MaterialFinishSection,
+  Product,
+  ProductCardPriceLabel,
+  ProductDownloadItem,
+  ProductInput,
+  ProductPageSection,
+  ProfitTableConfig,
+} from '@/lib/types';
 import { getProductPricingData } from '@/lib/db';
+import { normalizeMaterialFinishSections } from '@/lib/pricing';
 import { slugify } from '@/lib/utils';
 import { Modal } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/Button';
 import {
   GalleryTab,
   OptionsVariantsTab,
-  PriceFinishesTab,
   ProductPicker,
 } from './ProductFormTabs';
+import { MaterialFinishesEditor } from './MaterialFinishesEditor';
 import {
-  ContentTab,
+  DownloadsEditor,
+  OrderedSectionsEditor,
+  ProfitTab,
+} from './ProductExtendedEditors';
+import {
   DEFAULT_VENTURE_PRODUCT_STATE,
   SeoTab,
   SpecificationTab,
@@ -40,7 +54,95 @@ type FormTabId =
   | 'content'
   | 'spec'
   | 'templates'
+  | 'downloads'
+  | 'profit'
   | 'seo';
+
+function buildInitialSectionsFromProduct(prod: Product, isMat: boolean): ProductPageSection[] {
+  if (Array.isArray(prod.sections) && prod.sections.length > 0) {
+    return prod.sections;
+  }
+  const out: ProductPageSection[] = [
+    {
+      id: 'sec-desc',
+      type: 'description',
+      title: 'Product Description',
+      isVisible: true,
+      items: prod.overviewBullets || [],
+      html: prod.overviewRichText || '',
+    },
+  ];
+  if (isMat) {
+    out.push(
+      {
+        id: 'sec-uses',
+        type: 'bullets',
+        title: `Uses for ${prod.title}`,
+        isVisible: Boolean(prod.usesRichText),
+        items: prod.usesRichText
+          ? prod.usesRichText.replace(/<[^>]+>/g, '\n').split('\n').map((s) => s.trim()).filter(Boolean)
+          : [],
+      },
+      {
+        id: 'sec-finishes',
+        type: 'finishes',
+        title: `Finishes Available for ${prod.title}`,
+        isVisible: true,
+      },
+      {
+        id: 'sec-notice',
+        type: 'richText',
+        title: 'Notice',
+        isVisible: Boolean(prod.noticeRichText),
+        html: prod.noticeRichText || '',
+      }
+    );
+  } else {
+    out.push(
+      {
+        id: 'sec-profit',
+        type: 'profit',
+        title: 'Profit Potential',
+        isVisible: Boolean(prod.profitTable?.enabled),
+      },
+      {
+        id: 'sec-what',
+        type: 'bullets',
+        title: 'What You Get',
+        isVisible: Boolean(prod.whatYouGet?.length),
+        items: prod.whatYouGet || [],
+      },
+      {
+        id: 'sec-spec',
+        type: 'specTable',
+        title: 'Specification',
+        isVisible: Boolean(prod.specTable?.rows?.length),
+      },
+      {
+        id: 'sec-alt',
+        type: 'alternatives',
+        title: 'Have You Seen Our Alternative Products?',
+        isVisible: Boolean(prod.alternatives?.productIds?.length || prod.alternatives?.introHtml),
+        html: prod.alternatives?.introHtml || '',
+        productIds: prod.alternatives?.productIds || [],
+      },
+      {
+        id: 'sec-rep',
+        type: 'replacementGraphics',
+        title: 'Replacement Graphics',
+        isVisible: true,
+      },
+      {
+        id: 'sec-notice',
+        type: 'richText',
+        title: 'Notice',
+        isVisible: Boolean(prod.noticeRichText),
+        html: prod.noticeRichText || '',
+      }
+    );
+  }
+  return out;
+}
 
 export function ProductForm({
   isOpen,
@@ -58,6 +160,22 @@ export function ProductForm({
   const [category, setCategory] = useState<string>(categories[0]?.name || '');
   const [subcategory, setSubcategory] = useState<string>('');
   const [quoteOnly, setQuoteOnly] = useState<boolean>(false);
+  const [basePrice, setBasePrice] = useState<string>('');
+  const [defaultVariantId, setDefaultVariantId] = useState<string>('');
+  const [artworkSupply, setArtworkSupply] = useState<'both' | 'send_later_only'>('both');
+  const [cardPriceLabel, setCardPriceLabel] = useState<ProductCardPriceLabel>({
+    prefix: 'From',
+    source: 'lowest_variant',
+    value: 0,
+    suffix: '',
+  });
+  const [calculatorGroup, setCalculatorGroup] = useState<string>('Banner Grade');
+  const [allowPerEdgeFinish, setAllowPerEdgeFinish] = useState<boolean>(true);
+  const [eyeletSpacingMm, setEyeletSpacingMm] = useState<string>('1000');
+  const [finishSections, setFinishSections] = useState<MaterialFinishSection[]>([]);
+  const [sections, setSections] = useState<ProductPageSection[]>([]);
+  const [downloads, setDownloads] = useState<ProductDownloadItem[]>([]);
+  const [profitTable, setProfitTable] = useState<ProfitTableConfig>({ enabled: false, rows: [] });
   const [ventureState, setVentureState] = useState<VentureProductState>(
     DEFAULT_VENTURE_PRODUCT_STATE
   );
@@ -75,6 +193,7 @@ export function ProductForm({
         { id: 'gallery', label: 'Gallery' },
         { id: 'finishes', label: 'Price & Finishes' },
         { id: 'content', label: 'Content' },
+        { id: 'downloads', label: 'Downloads' },
         { id: 'seo', label: 'SEO' },
       ]
     : [
@@ -83,17 +202,20 @@ export function ProductForm({
         { id: 'options', label: 'Options & Variants' },
         { id: 'content', label: 'Content' },
         { id: 'spec', label: 'Specification' },
-        { id: 'templates', label: 'Templates' },
+        { id: 'templates', label: 'Templates & Downloads' },
+        { id: 'profit', label: 'Profit' },
         { id: 'seo', label: 'SEO' },
       ];
 
-  // Hydrate when opening modal or switching initialProduct
   useEffect(() => {
     if (!isOpen) return;
     setFormError('');
     setActiveTab('basics');
 
     if (initialProduct) {
+      const kind: 'product' | 'material' =
+        initialProduct.kind === 'material' ? 'material' : 'product';
+
       setTitle(initialProduct.title || '');
       setSlug(initialProduct.slug || '');
       setSlugManuallyEdited(true);
@@ -101,8 +223,31 @@ export function ProductForm({
       setCategory(initialProduct.category || categories[0]?.name || '');
       setSubcategory(initialProduct.subcategory || '');
       setQuoteOnly(Boolean(initialProduct.hidePriceTable || initialProduct.hidePrice));
+      setBasePrice(
+        initialProduct.basePrice !== undefined
+          ? String(initialProduct.basePrice)
+          : !initialProduct.variants?.length && initialProduct.price
+          ? String(initialProduct.price)
+          : ''
+      );
+      setDefaultVariantId(initialProduct.defaultVariantId || '');
+      setArtworkSupply(initialProduct.artworkSupply === 'send_later_only' ? 'send_later_only' : 'both');
+      setCardPriceLabel(
+        initialProduct.card?.priceLabel || {
+          prefix: kind === 'material' ? '' : 'From',
+          source: 'lowest_variant',
+          value: 0,
+          suffix: kind === 'material' ? 'per m²' : initialProduct.fromPriceSuffix || '',
+        }
+      );
+      setCalculatorGroup(initialProduct.calculatorGroup || 'Banner Grade');
+      setAllowPerEdgeFinish(initialProduct.allowPerEdgeFinish !== false);
+      setEyeletSpacingMm(String(initialProduct.eyeletSpacingMm || 1000));
+      setFinishSections(normalizeMaterialFinishSections(initialProduct));
+      setSections(buildInitialSectionsFromProduct(initialProduct, kind === 'material'));
+      setDownloads(Array.isArray(initialProduct.downloads) ? initialProduct.downloads : []);
+      setProfitTable(initialProduct.profitTable || { enabled: false, rows: [] });
 
-      // Normalize gallery from gallery[] or legacy images[]/imageUrl
       const normalizedGallery =
         Array.isArray(initialProduct.gallery) && initialProduct.gallery.length > 0
           ? initialProduct.gallery
@@ -114,9 +259,6 @@ export function ProductForm({
             )
               .filter(Boolean)
               .map((url, idx) => ({ id: `img_${idx}`, url, caption: '', variantId: '' }));
-
-      const kind: 'product' | 'material' =
-        initialProduct.kind === 'material' ? 'material' : 'product';
 
       setVentureState({
         ...DEFAULT_VENTURE_PRODUCT_STATE,
@@ -136,45 +278,20 @@ export function ProductForm({
           initialProduct.maxWidthMm !== undefined ? String(initialProduct.maxWidthMm) : '',
         maxHeightMm:
           initialProduct.maxHeightMm !== undefined ? String(initialProduct.maxHeightMm) : '',
-        showPriceMatrix: initialProduct.showPriceMatrix !== false,
-        matrixSizesInput:
-          Array.isArray(initialProduct.matrixSizes) && initialProduct.matrixSizes.length > 0
-            ? initialProduct.matrixSizes.join(', ')
-            : '1, 2, 3, 4, 5',
         isNew: Boolean(initialProduct.isNew),
         isFeatured: Boolean(initialProduct.isFeatured),
-        strapline: initialProduct.strapline || '',
-        tagline: initialProduct.tagline || '',
-        logoImageUrl: initialProduct.logoImageUrl || '',
-        titleLogoUrl: initialProduct.titleLogoUrl || '',
-        tileImageUrl: initialProduct.tileImageUrl || '',
+        tagline: initialProduct.tagline || initialProduct.strapline || '',
+        titleLogoUrl: initialProduct.titleLogoUrl || initialProduct.logoImageUrl || '',
+        tileImageUrl: initialProduct.card?.imageUrl || initialProduct.tileImageUrl || '',
         tileDescription: initialProduct.tileDescription || '',
         replacementFor: initialProduct.replacementFor || '',
         templateNotesHtml: initialProduct.templateNotesHtml || '',
-        overviewRichText: initialProduct.overviewRichText || '',
-        usesRichText: initialProduct.usesRichText || '',
-        noticeRichText: initialProduct.noticeRichText || '',
-        overviewBullets: Array.isArray(initialProduct.overviewBullets)
-          ? initialProduct.overviewBullets
-          : [],
-        whatYouGet: Array.isArray(initialProduct.whatYouGet) ? initialProduct.whatYouGet : [],
         gallery: normalizedGallery,
         optionGroups: Array.isArray(initialProduct.optionGroups)
           ? initialProduct.optionGroups
           : [],
-        finishes: Array.isArray(initialProduct.finishes) ? initialProduct.finishes : [],
         variants: Array.isArray(initialProduct.variants) ? initialProduct.variants : [],
         specTable: initialProduct.specTable || { rows: [], values: {}, hiddenVariantIds: [] },
-        contentSections: Array.isArray(initialProduct.contentSections)
-          ? initialProduct.contentSections
-          : [],
-        alternativesIntroHtml: initialProduct.alternatives?.introHtml || '',
-        alternativesProductIds: Array.isArray(initialProduct.alternatives?.productIds)
-          ? initialProduct.alternatives.productIds
-          : [],
-        relatedProductIds: Array.isArray(initialProduct.relatedProductIds)
-          ? initialProduct.relatedProductIds
-          : [],
         artworkTemplates: Array.isArray(initialProduct.artworkTemplates)
           ? initialProduct.artworkTemplates
           : [],
@@ -187,6 +304,7 @@ export function ProductForm({
       if (targetId && initialProduct.pricingDataExternal) {
         getProductPricingData(targetId).then((pricing) => {
           if (!pricing) return;
+          if (pricing.profitTable) setProfitTable(pricing.profitTable);
           setVentureState((prev) => ({
             ...prev,
             variants: pricing.variants || prev.variants,
@@ -203,11 +321,27 @@ export function ProductForm({
       setCategory(categories[0]?.name || '');
       setSubcategory('');
       setQuoteOnly(false);
+      setBasePrice('');
+      setDefaultVariantId('');
+      setArtworkSupply('both');
+      setCardPriceLabel({ prefix: 'From', source: 'lowest_variant', value: 0, suffix: '' });
+      setCalculatorGroup('Banner Grade');
+      setAllowPerEdgeFinish(true);
+      setEyeletSpacingMm('1000');
+      setFinishSections([]);
+      setSections([
+        { id: 'sec-desc', type: 'description', title: 'Product Description', isVisible: true, items: [], html: '' },
+        { id: 'sec-what', type: 'bullets', title: 'What You Get', isVisible: true, items: [] },
+        { id: 'sec-spec', type: 'specTable', title: 'Specification', isVisible: true },
+        { id: 'sec-rep', type: 'replacementGraphics', title: 'Replacement Graphics', isVisible: true },
+        { id: 'sec-notice', type: 'richText', title: 'Notice', isVisible: false, html: '' },
+      ]);
+      setDownloads([]);
+      setProfitTable({ enabled: false, rows: [] });
       setVentureState(DEFAULT_VENTURE_PRODUCT_STATE);
     }
   }, [isOpen, initialProduct, categories]);
 
-  // Switch invalid tab cleanly if Kind changes
   useEffect(() => {
     if (!visibleTabs.some((t) => t.id === activeTab)) {
       setActiveTab('basics');
@@ -225,20 +359,21 @@ export function ProductForm({
     const cleanSlug = (slug.trim() || slugify(title)).toLowerCase();
     const galleryItems = ventureState.gallery.filter((g) => g.url.trim());
     const finalImages = galleryItems.map((g) => g.url.trim());
-    const mainImage =
-      finalImages[0] || ventureState.tileImageUrl.trim() || '';
+    const mainImage = finalImages[0] || ventureState.tileImageUrl.trim() || '';
 
     const parsedPerSqm = parseFloat(ventureState.pricePerSqm) || 0;
+    const parsedBasePrice = parseFloat(basePrice) || 0;
     const activeVariantPrices = ventureState.variants
-      .filter((v) => v.isActive !== false && typeof v.priceGbp === 'number')
+      .filter((v) => v.isActive !== false && typeof v.priceGbp === 'number' && v.priceGbp > 0)
       .map((v) => v.priceGbp);
+
     const derivedFromPrice = quoteOnly
       ? 0
       : isMaterial
       ? parsedPerSqm
       : activeVariantPrices.length > 0
       ? Math.min(...activeVariantPrices)
-      : initialProduct?.price || 0;
+      : parsedBasePrice;
 
     if (!quoteOnly && isMaterial && parsedPerSqm <= 0) {
       setFormError('Please enter Price per m² for this material (or mark Quote only).');
@@ -246,10 +381,7 @@ export function ProductForm({
       return;
     }
 
-    const parsedMatrixSizes = ventureState.matrixSizesInput
-      .split(',')
-      .map((s) => parseFloat(s.trim()))
-      .filter((n) => !isNaN(n) && n > 0);
+    const relatedSec = sections.find((s) => s.type === 'related');
 
     const payload: ProductInput = {
       title: title.trim(),
@@ -259,6 +391,11 @@ export function ProductForm({
       titleLogoUrl: ventureState.titleLogoUrl.trim() || undefined,
       tileImageUrl: ventureState.tileImageUrl.trim() || undefined,
       tileDescription: ventureState.tileDescription.trim() || undefined,
+      card: {
+        imageUrl: ventureState.tileImageUrl.trim() || undefined,
+        priceLabel: cardPriceLabel,
+      },
+      artworkSupply,
       imageUrl: mainImage,
       images: finalImages,
       gallery: galleryItems,
@@ -268,6 +405,8 @@ export function ProductForm({
       pricingMode: isMaterial ? 'per_sqm' : 'variants',
       price: Number(derivedFromPrice.toFixed(2)),
       fromPrice: Number(derivedFromPrice.toFixed(2)),
+      basePrice: !isMaterial && parsedBasePrice > 0 ? parsedBasePrice : undefined,
+      defaultVariantId: !isMaterial ? defaultVariantId || undefined : undefined,
       isActive: publishState,
       isSameDayAvailable: false,
       hidePriceTable: quoteOnly,
@@ -275,25 +414,26 @@ export function ProductForm({
       isNew: ventureState.isNew,
       isFeatured: ventureState.isFeatured,
       replacementFor: !isMaterial ? ventureState.replacementFor.trim() || undefined : undefined,
+      downloads: downloads.filter((d) => d.label.trim() && d.url.trim()),
+      sections,
+      showRelatedProducts: Boolean(relatedSec && relatedSec.isVisible),
+      relatedProductIds: relatedSec?.productIds?.slice(0, 4) || [],
       ...(isMaterial
         ? {
             pricePerSqm: parsedPerSqm > 0 ? parsedPerSqm : undefined,
+            calculatorGroup: calculatorGroup.trim() || 'Materials',
             minChargeGbp: ventureState.minChargeGbp ? parseFloat(ventureState.minChargeGbp) : undefined,
             minChargeSqm: ventureState.minChargeSqm ? parseFloat(ventureState.minChargeSqm) : undefined,
             maxWidthMm: ventureState.maxWidthMm ? parseInt(ventureState.maxWidthMm, 10) : undefined,
             maxHeightMm: ventureState.maxHeightMm ? parseInt(ventureState.maxHeightMm, 10) : undefined,
-            showPriceMatrix: ventureState.showPriceMatrix,
-            matrixSizes: parsedMatrixSizes.length > 0 ? parsedMatrixSizes : undefined,
-            finishes: ventureState.finishes
-              .filter((f) => f.name.trim())
-              .map((f, idx) => ({ ...f, name: f.name.trim(), order: idx })),
+            allowPerEdgeFinish,
+            eyeletSpacingMm: parseInt(eyeletSpacingMm, 10) || 1000,
+            finishSections,
             optionGroups: undefined,
             variants: undefined,
             specTable: undefined,
             artworkTemplates: undefined,
-            usesRichText: ventureState.usesRichText.trim() || undefined,
-            whatYouGet: undefined,
-            alternatives: undefined,
+            profitTable: undefined,
           }
         : {
             optionGroups: ventureState.optionGroups.filter(
@@ -304,28 +444,14 @@ export function ProductForm({
               .map((v, idx) => ({ ...v, name: v.name.trim(), order: idx })),
             specTable:
               ventureState.specTable.rows.length > 0 ? ventureState.specTable : undefined,
-            artworkTemplates: ventureState.artworkTemplates.filter((t) => t.variantName.trim()),
+            artworkTemplates: ventureState.artworkTemplates.filter(
+              (t) => (t.label || t.variantName || '').trim()
+            ),
             templateNotesHtml: ventureState.templateNotesHtml.trim() || undefined,
-            whatYouGet: ventureState.whatYouGet.map((s) => s.trim()).filter(Boolean),
-            alternatives:
-              ventureState.alternativesProductIds.length > 0 ||
-              ventureState.alternativesIntroHtml.trim()
-                ? {
-                    introHtml: ventureState.alternativesIntroHtml.trim(),
-                    productIds: ventureState.alternativesProductIds,
-                  }
-                : undefined,
-            finishes: undefined,
+            profitTable,
+            finishSections: undefined,
             pricePerSqm: undefined,
-            usesRichText: undefined,
           }),
-      overviewBullets: ventureState.overviewBullets.map((s) => s.trim()).filter(Boolean),
-      overviewRichText: ventureState.overviewRichText.trim() || undefined,
-      noticeRichText: ventureState.noticeRichText.trim() || undefined,
-      relatedProductIds: ventureState.relatedProductIds.slice(0, 4),
-      contentSections: ventureState.contentSections
-        .filter((s) => s.title.trim())
-        .map((s, idx) => ({ ...s, order: idx + 1 })),
       seo:
         ventureState.seoMetaTitle.trim() ||
         ventureState.seoMetaDescription.trim() ||
@@ -357,7 +483,7 @@ export function ProductForm({
       maxWidth="5xl"
     >
       <div className="flex flex-col max-h-[82vh]">
-        {/* Top Kind Bar + Quote Only */}
+        {/* Top Kind Switch + Quote Only */}
         <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 flex flex-wrap items-center justify-between gap-3 mb-3 shrink-0">
           <div className="flex flex-wrap items-center gap-3">
             <span className="text-xs font-extrabold uppercase tracking-wider text-slate-600">
@@ -370,7 +496,7 @@ export function ProductForm({
                 checked={!isMaterial}
                 onChange={() => patchVenture({ kind: 'product', pricingMode: 'variants' })}
               />
-              Hardware product (Variant list)
+              Hardware product
             </label>
             <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white border border-slate-200 text-xs font-bold text-slate-900 cursor-pointer">
               <input
@@ -389,11 +515,11 @@ export function ProductForm({
               checked={quoteOnly}
               onChange={(e) => setQuoteOnly(e.target.checked)}
             />
-            Quote only (hide prices)
+            Quote only (no price)
           </label>
         </div>
 
-        {/* Dynamic Tab Strip */}
+        {/* Dynamic Tab Bar */}
         <div className="flex flex-wrap gap-1.5 border-b border-slate-200 pb-2.5 mb-4 shrink-0">
           {visibleTabs.map((tab) => (
             <button
@@ -456,7 +582,7 @@ export function ProductForm({
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
                 <div>
                   <label className="block text-xs font-bold text-slate-700 mb-1">
                     Category <span className="text-rose-500">*</span>
@@ -464,20 +590,7 @@ export function ProductForm({
                   <select
                     value={category}
                     data-testid="product-category-select"
-                    onChange={(e) => {
-                      const nextCatName = e.target.value;
-                      setCategory(nextCatName);
-                      const nextCatObj = categories.find(
-                        (c) => c.name.toLowerCase() === nextCatName.toLowerCase()
-                      );
-                      const allowedSubs = nextCatObj?.subcategories || [];
-                      if (
-                        subcategory &&
-                        !allowedSubs.some((s) => s.toLowerCase() === subcategory.toLowerCase())
-                      ) {
-                        setSubcategory('');
-                      }
-                    }}
+                    onChange={(e) => setCategory(e.target.value)}
                     className="w-full h-10 px-3 rounded-xl border border-slate-200 bg-white text-xs font-semibold"
                   >
                     {category &&
@@ -494,29 +607,24 @@ export function ProductForm({
 
                 <div>
                   <label className="block text-xs font-bold text-slate-700 mb-1">
-                    Subcategory <span className="font-normal text-slate-400">(Hover Menu Group)</span>
+                    Subcategory <span className="font-normal text-slate-400">(optional)</span>
                   </label>
                   {(() => {
                     const selectedCatObj = categories.find(
                       (c) => c.name.toLowerCase() === category.toLowerCase()
                     );
                     const subList = (selectedCatObj?.subcategories || []).filter(Boolean);
-                    const hasCustom =
-                      Boolean(subcategory) &&
-                      !subList.some((s) => s.toLowerCase() === subcategory.toLowerCase());
                     return (
                       <select
                         value={subcategory}
-                        data-testid="product-subcategory-select"
                         onChange={(e) => setSubcategory(e.target.value)}
                         className="w-full h-10 px-3 rounded-xl border border-slate-200 bg-white text-xs font-semibold"
                       >
-                        <option value="">
-                          {subList.length > 0
-                            ? '— Select Subcategory —'
-                            : '— None (add in Categories tab) —'}
-                        </option>
-                        {hasCustom && <option value={subcategory}>{subcategory}</option>}
+                        <option value="">— None —</option>
+                        {subcategory &&
+                          !subList.some((s) => s.toLowerCase() === subcategory.toLowerCase()) && (
+                            <option value={subcategory}>{subcategory}</option>
+                          )}
                         {subList.map((sub) => (
                           <option key={sub} value={sub}>
                             {sub}
@@ -526,12 +634,28 @@ export function ProductForm({
                     );
                   })()}
                 </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">
+                    Artwork Supply Options
+                  </label>
+                  <select
+                    value={artworkSupply}
+                    onChange={(e) =>
+                      setArtworkSupply(e.target.value as 'both' | 'send_later_only')
+                    }
+                    className="w-full h-10 px-3 rounded-xl border border-slate-200 bg-white text-xs font-semibold"
+                  >
+                    <option value="both">Send Later + Upload Now (Default)</option>
+                    <option value="send_later_only">Send It Later Only</option>
+                  </select>
+                </div>
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-bold text-slate-700 mb-1">
-                    Wordmark Logo (Optional — replaces H1 title)
+                    Wordmark Logo (Optional — replaces visible H1)
                   </label>
                   <div className="flex gap-2">
                     <input
@@ -541,7 +665,7 @@ export function ProductForm({
                       placeholder="https://..."
                       className="flex-1 h-9 px-2.5 rounded-lg border border-slate-200 text-xs"
                     />
-                    <label className="inline-flex items-center gap-1 px-3 h-9 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-xs font-bold cursor-pointer">
+                    <label className="inline-flex items-center gap-1 px-3 h-9 rounded-lg border border-slate-200 bg-slate-50 text-xs font-bold cursor-pointer">
                       <UploadSimple className="h-3.5 w-3.5" />
                       <span>Upload</span>
                       <input
@@ -562,12 +686,14 @@ export function ProductForm({
                   </div>
                 </div>
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">Tagline</label>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">
+                    Sub-heading (Tagline)
+                  </label>
                   <input
                     type="text"
                     value={ventureState.tagline}
                     onChange={(e) => patchVenture({ tagline: e.target.value })}
-                    placeholder="Light subtitle shown below title"
+                    placeholder="e.g. Our entry-level roller banner and best-seller"
                     className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs"
                   />
                 </div>
@@ -576,7 +702,7 @@ export function ProductForm({
               <div>
                 <div className="flex items-center justify-between mb-1">
                   <label className="text-xs font-bold text-slate-700">
-                    Short Description (Tiles, Menus &amp; Meta Fallback)
+                    Short Description (Cards, Search &amp; Meta Fallback)
                   </label>
                   <span
                     className={`text-[10px] font-bold ${
@@ -588,23 +714,22 @@ export function ProductForm({
                 </div>
                 <textarea
                   rows={2}
-                  maxLength={220}
+                  maxLength={240}
                   value={description}
                   onChange={(e) => setDescription(e.target.value)}
-                  placeholder="Concise 1–2 sentence summary shown on category tiles and metadata..."
                   className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs"
                 />
               </div>
 
-              {/* Tile Group */}
+              {/* Card Image + Card Price Label (Spec §3.1 & §1.5) */}
               <div className="p-3.5 rounded-2xl border border-slate-200 bg-slate-50 space-y-3">
                 <div className="text-xs font-extrabold uppercase tracking-wider text-slate-600">
-                  Tile (Homepage / Category Grid)
+                  Card Appearance &amp; Price Label
                 </div>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                   <div>
                     <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                      Tile Image Override (optional — defaults to 1st Gallery image)
+                      Card Image Override (defaults to 1st Gallery image)
                     </label>
                     <div className="flex gap-2">
                       <input
@@ -614,7 +739,7 @@ export function ProductForm({
                         placeholder="https://..."
                         className="flex-1 h-9 px-2.5 rounded-lg border border-slate-200 bg-white text-xs"
                       />
-                      <label className="inline-flex items-center gap-1 px-2.5 h-9 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-xs font-bold cursor-pointer">
+                      <label className="inline-flex items-center gap-1 px-2.5 h-9 rounded-lg border border-slate-200 bg-white text-xs font-bold cursor-pointer">
                         <UploadSimple className="h-3.5 w-3.5" />
                         <span>Upload</span>
                         <input
@@ -634,19 +759,95 @@ export function ProductForm({
                       </label>
                     </div>
                   </div>
-                  <div>
-                    <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                      Tile Short Description Override
-                    </label>
-                    <input
-                      type="text"
-                      value={ventureState.tileDescription}
-                      onChange={(e) => patchVenture({ tileDescription: e.target.value })}
-                      placeholder="Optional shorter copy for homepage tiles"
-                      className="w-full h-9 px-2.5 rounded-lg border border-slate-200 bg-white text-xs"
-                    />
-                  </div>
+                  {!isMaterial && !quoteOnly && (
+                    <div>
+                      <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                        Single Base Price (£) <span className="font-normal text-slate-400">(only when 0 variants)</span>
+                      </label>
+                      <input
+                        type="number"
+                        step="0.01"
+                        min="0"
+                        value={basePrice}
+                        onChange={(e) => setBasePrice(e.target.value)}
+                        placeholder="Optional single price"
+                        className="w-full h-9 px-2.5 rounded-lg border border-slate-200 bg-white text-xs font-bold"
+                      />
+                    </div>
+                  )}
                 </div>
+
+                {/* Card Price Label builder */}
+                {!quoteOnly && (
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                    <div>
+                      <label className="block text-[10px] font-bold text-slate-600 mb-1">
+                        Price Source
+                      </label>
+                      <select
+                        value={cardPriceLabel.source}
+                        onChange={(e) =>
+                          setCardPriceLabel((p) => ({
+                            ...p,
+                            source: e.target.value as ProductCardPriceLabel['source'],
+                          }))
+                        }
+                        className="w-full h-8 px-2 rounded-lg border border-slate-200 bg-white text-xs font-semibold"
+                      >
+                        <option value="lowest_variant">Lowest Variant / £ per m²</option>
+                        <option value="fixed">Fixed Price Value</option>
+                        <option value="none">No Card Price Label</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-[10px] font-bold text-slate-600 mb-1">
+                        Prefix (e.g. From / From only)
+                      </label>
+                      <input
+                        type="text"
+                        value={cardPriceLabel.prefix || ''}
+                        onChange={(e) =>
+                          setCardPriceLabel((p) => ({ ...p, prefix: e.target.value }))
+                        }
+                        placeholder="From"
+                        className="w-full h-8 px-2 rounded-lg border border-slate-200 bg-white text-xs"
+                      />
+                    </div>
+                    {cardPriceLabel.source === 'fixed' && (
+                      <div>
+                        <label className="block text-[10px] font-bold text-slate-600 mb-1">
+                          Fixed Value (£)
+                        </label>
+                        <input
+                          type="number"
+                          step="0.01"
+                          value={cardPriceLabel.value ?? 0}
+                          onChange={(e) =>
+                            setCardPriceLabel((p) => ({
+                              ...p,
+                              value: parseFloat(e.target.value) || 0,
+                            }))
+                          }
+                          className="w-full h-8 px-2 rounded-lg border border-slate-200 bg-white text-xs font-bold"
+                        />
+                      </div>
+                    )}
+                    <div>
+                      <label className="block text-[10px] font-bold text-slate-600 mb-1">
+                        Suffix (e.g. for a 3m-wide)
+                      </label>
+                      <input
+                        type="text"
+                        value={cardPriceLabel.suffix || ''}
+                        onChange={(e) =>
+                          setCardPriceLabel((p) => ({ ...p, suffix: e.target.value }))
+                        }
+                        placeholder="Optional suffix"
+                        className="w-full h-8 px-2 rounded-lg border border-slate-200 bg-white text-xs"
+                      />
+                    </div>
+                  </div>
+                )}
 
                 <div className="flex flex-wrap gap-4 pt-1">
                   <label className="inline-flex items-center gap-2 text-xs font-bold text-slate-800 cursor-pointer">
@@ -655,7 +856,7 @@ export function ProductForm({
                       checked={ventureState.isFeatured}
                       onChange={(e) => patchVenture({ isFeatured: e.target.checked })}
                     />
-                    Featured Tile
+                    Featured
                   </label>
                   <label className="inline-flex items-center gap-2 text-xs font-bold text-slate-800 cursor-pointer">
                     <input
@@ -663,19 +864,15 @@ export function ProductForm({
                       checked={ventureState.isNew}
                       onChange={(e) => patchVenture({ isNew: e.target.checked })}
                     />
-                    NEW Ribbon &amp; Menu Badge
+                    NEW Ribbon &amp; Badge
                   </label>
                 </div>
               </div>
 
-              {/* Replacement Graphic For (Hardware only) */}
               {!isMaterial && (
                 <div className="p-3.5 rounded-2xl border border-slate-200 bg-white space-y-2">
                   <div className="text-xs font-bold text-slate-800">
                     Replacement Graphic For <span className="font-normal text-slate-500">(Optional)</span>
-                  </div>
-                  <div className="text-[11px] text-slate-500">
-                    Select a parent hardware product so this replacement graphic automatically appears in the parent&apos;s &quot;Replacement Graphics&quot; section.
                   </div>
                   <ProductPicker
                     allProducts={allProducts.filter((p) => p.kind !== 'material')}
@@ -703,35 +900,51 @@ export function ProductForm({
             <OptionsVariantsTab
               optionGroups={ventureState.optionGroups}
               variants={ventureState.variants}
+              defaultVariantId={defaultVariantId}
               gallery={ventureState.gallery}
               quoteOnly={quoteOnly}
-              onChange={(optionGroups, variants) => patchVenture({ optionGroups, variants })}
+              onChange={(optionGroups, variants, nextDefault) => {
+                patchVenture({ optionGroups, variants });
+                if (nextDefault !== undefined) setDefaultVariantId(nextDefault);
+              }}
             />
           )}
 
           {activeTab === 'finishes' && isMaterial && (
-            <PriceFinishesTab
+            <MaterialFinishesEditor
               pricePerSqm={ventureState.pricePerSqm}
+              calculatorGroup={calculatorGroup}
               minChargeGbp={ventureState.minChargeGbp}
               minChargeSqm={ventureState.minChargeSqm}
               maxWidthMm={ventureState.maxWidthMm}
               maxHeightMm={ventureState.maxHeightMm}
-              showPriceMatrix={ventureState.showPriceMatrix}
-              matrixSizesInput={ventureState.matrixSizesInput}
-              finishes={ventureState.finishes}
+              allowPerEdgeFinish={allowPerEdgeFinish}
+              eyeletSpacingMm={eyeletSpacingMm}
+              finishSections={finishSections}
               quoteOnly={quoteOnly}
-              onPatch={patchVenture}
+              onPatch={(u) => {
+                if (u.calculatorGroup !== undefined) setCalculatorGroup(u.calculatorGroup);
+                if (u.allowPerEdgeFinish !== undefined) setAllowPerEdgeFinish(u.allowPerEdgeFinish);
+                if (u.eyeletSpacingMm !== undefined) setEyeletSpacingMm(u.eyeletSpacingMm);
+                if (u.finishSections !== undefined) setFinishSections(u.finishSections);
+                patchVenture({
+                  ...(u.pricePerSqm !== undefined ? { pricePerSqm: u.pricePerSqm } : {}),
+                  ...(u.minChargeGbp !== undefined ? { minChargeGbp: u.minChargeGbp } : {}),
+                  ...(u.minChargeSqm !== undefined ? { minChargeSqm: u.minChargeSqm } : {}),
+                  ...(u.maxWidthMm !== undefined ? { maxWidthMm: u.maxWidthMm } : {}),
+                  ...(u.maxHeightMm !== undefined ? { maxHeightMm: u.maxHeightMm } : {}),
+                });
+              }}
             />
           )}
 
           {activeTab === 'content' && (
-            <ContentTab
-              title={title}
+            <OrderedSectionsEditor
+              sections={sections}
               isMaterial={isMaterial}
               productIdOrSlug={initialProduct?.id || initialProduct?.slug}
               allProducts={allProducts}
-              state={ventureState}
-              onPatch={patchVenture}
+              onChange={setSections}
             />
           )}
 
@@ -744,11 +957,26 @@ export function ProductForm({
           )}
 
           {activeTab === 'templates' && !isMaterial && (
-            <TemplatesTab
+            <div className="space-y-6">
+              <TemplatesTab
+                variants={ventureState.variants}
+                templates={ventureState.artworkTemplates}
+                templateNotesHtml={ventureState.templateNotesHtml}
+                onPatch={patchVenture}
+              />
+              <DownloadsEditor downloads={downloads} onChange={setDownloads} />
+            </div>
+          )}
+
+          {activeTab === 'downloads' && isMaterial && (
+            <DownloadsEditor downloads={downloads} onChange={setDownloads} />
+          )}
+
+          {activeTab === 'profit' && !isMaterial && (
+            <ProfitTab
               variants={ventureState.variants}
-              templates={ventureState.artworkTemplates}
-              templateNotesHtml={ventureState.templateNotesHtml}
-              onPatch={patchVenture}
+              profitTable={profitTable}
+              onChange={setProfitTable}
             />
           )}
 

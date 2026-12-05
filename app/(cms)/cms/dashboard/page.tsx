@@ -43,11 +43,11 @@ import { SectionManager } from '@/components/cms/SectionManager';
 import { InquiryInbox } from '@/components/cms/InquiryInbox';
 import { HeroBannerManager } from '@/components/cms/HeroBannerManager';
 import { ReviewManager } from '@/components/cms/ReviewManager';
-import { ArtworkGuideManager } from '@/components/cms/ArtworkGuideManager';
 import { SiteSettingsManager } from '@/components/cms/SiteSettingsManager';
 import { NavigationManager } from '@/components/cms/NavigationManager';
 import { FaqManager } from '@/components/cms/FaqManager';
 import { PageManager } from '@/components/cms/PageManager';
+import { BlogManager } from '@/components/cms/BlogManager';
 import { triggerStorefrontRevalidation } from '@/lib/contentCollections';
 import { Button } from '@/components/ui/Button';
 import {
@@ -334,7 +334,7 @@ export default function CMSDashboardPage() {
                 )}
                 {activeTab === 'sections' && 'Dynamic Landing Page Sections'}
                 {activeTab === 'banners' && 'Hero Carousel Banners'}
-                {activeTab === 'artwork-guides' && 'Artwork Guides & Technical Prepress Specs'}
+                {activeTab === 'blog' && 'Blog Posts'}
                 {activeTab === 'inquiries' && 'Leads & Callback Inquiries'}
                 {activeTab === 'reviews' && 'Customer Reviews & Feedback (Google & Trustpilot)'}
                 {activeTab === 'settings' && 'Site Settings & Business Configuration'}
@@ -589,13 +589,8 @@ export default function CMSDashboardPage() {
               {/* 5c. FAQs Tab */}
               {activeTab === 'faqs' && <FaqManager />}
 
-              {/* 6. Artwork Guides Tab */}
-              {activeTab === 'artwork-guides' && (
-                <ArtworkGuideManager
-                  initialGuides={artworkGuides}
-                  onRefreshData={refreshData}
-                />
-              )}
+              {/* 6. Blog Tab (Optional — B7; Artwork Guides retired & consolidated into Pages per B6) */}
+              {activeTab === 'blog' && <BlogManager />}
 
               {/* 7. Leads / Inquiries Tab */}
               {activeTab === 'inquiries' && (

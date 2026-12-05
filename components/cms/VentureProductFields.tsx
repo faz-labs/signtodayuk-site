@@ -204,8 +204,8 @@ export function ContentTab({
         type === 'numbered'
           ? 'Assembly Recommendations'
           : type === 'imageTable'
-          ? 'Measurements'
-          : '',
+            ? 'Measurements'
+            : '',
       type,
       html: '',
       items: type === 'bullets' || type === 'numbered' ? [''] : undefined,
@@ -486,7 +486,7 @@ export function ContentTab({
                           try {
                             const url = await uploadImageFile(file);
                             updateSection(sIdx, { imageUrl: url });
-                          } catch {}
+                          } catch { }
                           e.target.value = '';
                         }}
                       />
@@ -510,9 +510,8 @@ export function ContentTab({
                                     updateSection(sIdx, { table: copy });
                                   }}
                                   placeholder={rIdx === 0 ? `Header ${cIdx + 1}` : 'Value'}
-                                  className={`w-full h-7 px-2 rounded border border-slate-200 text-[11px] ${
-                                    rIdx === 0 ? 'font-bold bg-slate-50' : ''
-                                  }`}
+                                  className={`w-full h-7 px-2 rounded border border-slate-200 text-[11px] ${rIdx === 0 ? 'font-bold bg-slate-50' : ''
+                                    }`}
                                 />
                               </td>
                             ))}
@@ -950,7 +949,20 @@ export function TemplatesTab({
         <div className="space-y-2.5">
           {templates.map((row, tIdx) => (
             <div key={`tpl_${tIdx}`} className="p-3 rounded-xl border border-slate-200 bg-white space-y-2.5">
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <input
+                  type="text"
+                  value={row.label || ''}
+                  onChange={(e) =>
+                    onPatch({
+                      artworkTemplates: templates.map((r, i) =>
+                        i === tIdx ? { ...r, label: e.target.value } : r
+                      ),
+                    })
+                  }
+                  placeholder="File label (e.g. 850mm × 2150mm Roller Banner Template)"
+                  className="flex-1 min-w-[200px] h-8 px-2.5 rounded-lg border border-slate-200 text-xs font-bold"
+                />
                 {variants.length > 0 ? (
                   <select
                     value={row.variantName}
@@ -963,15 +975,16 @@ export function TemplatesTab({
                                 ...r,
                                 variantId: chosen?.id || r.variantId,
                                 variantName: e.target.value,
-                                label: e.target.value,
+                                label: r.label || e.target.value,
                               }
                             : r
                         ),
                       });
                     }}
-                    className="flex-1 h-8 px-2.5 rounded-lg border border-slate-200 bg-white text-xs font-bold"
+                    className="w-48 h-8 px-2.5 rounded-lg border border-slate-200 bg-white text-xs font-semibold"
+                    title="Linked variant (highlights this row when selected)"
                   >
-                    <option value="">Select Variant...</option>
+                    <option value="">Linked variant...</option>
                     {row.variantName &&
                       !variants.some((v) => v.name === row.variantName) && (
                         <option value={row.variantName}>{row.variantName}</option>
@@ -982,23 +995,7 @@ export function TemplatesTab({
                       </option>
                     ))}
                   </select>
-                ) : (
-                  <input
-                    type="text"
-                    value={row.variantName}
-                    onChange={(e) =>
-                      onPatch({
-                        artworkTemplates: templates.map((r, i) =>
-                          i === tIdx
-                            ? { ...r, variantName: e.target.value, label: e.target.value }
-                            : r
-                        ),
-                      })
-                    }
-                    placeholder="Template row name"
-                    className="flex-1 h-8 px-2.5 rounded-lg border border-slate-200 text-xs font-bold"
-                  />
-                )}
+                ) : null}
                 <button
                   type="button"
                   onClick={() =>
@@ -1011,7 +1008,7 @@ export function TemplatesTab({
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
-                {(['indd', 'ai', 'eps', 'pdf'] as const).map((fmt) => {
+                {(['ai', 'eps', 'indd', 'pdf'] as const).map((fmt) => {
                   const slotKey = `${tIdx}_${fmt}`;
                   const isBusy = uploadingSlot === slotKey;
                   return (
@@ -1132,7 +1129,7 @@ export function SeoTab({ metaTitle, metaDescription, ogImage, onPatch }: SeoTabP
                 try {
                   const url = await uploadImageFile(file);
                   onPatch({ seoOgImage: url });
-                } catch {}
+                } catch { }
                 e.target.value = '';
               }}
             />

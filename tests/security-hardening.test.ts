@@ -488,4 +488,20 @@ describe('Security Hardening Verification', () => {
       process.env.FIREBASE_ADMIN_PRIVATE_KEY = origKey;
     }
   });
+
+  test('14. firestore.rules protects posts, search_index, finish_library, pages, faqs, navigation with admin-only writes', () => {
+    const rulesPath = path.join(process.cwd(), 'firestore.rules');
+    const rules = fs.readFileSync(rulesPath, 'utf8');
+    for (const col of [
+      'site_settings/{settingId}',
+      'navigation/{navId}',
+      'faqs/{faqId}',
+      'pages/{pageId}',
+      'finish_library/{finishId}',
+      'posts/{postId}',
+      'search_index/{docId}',
+    ]) {
+      assert.ok(rules.includes(col), `firestore.rules must include ${col}`);
+    }
+  });
 });

@@ -475,6 +475,60 @@ export function NavigationManager({
                               </button>
                             </div>
 
+                            {/* Group Heading Category/Page Link Target (Part B2) */}
+                            <select
+                              value={
+                                grp.headingTarget
+                                  ? `${grp.headingTarget.type}:${grp.headingTarget.id || grp.headingTarget.url || ''}`
+                                  : ''
+                              }
+                              onChange={(e) => {
+                                const val = e.target.value;
+                                const cols = [...(item.columns || [])];
+                                const groups = [...(cols[colIdx]?.groups || [])];
+                                if (!val) {
+                                  groups[grpIdx] = { ...groups[grpIdx], headingTarget: undefined };
+                                } else {
+                                  const [tType, ...rest] = val.split(':');
+                                  const tId = rest.join(':');
+                                  groups[grpIdx] = {
+                                    ...groups[grpIdx],
+                                    headingTarget: {
+                                      type: tType as 'category' | 'page' | 'product' | 'url',
+                                      id: tType === 'url' ? undefined : tId,
+                                      url: tType === 'url' ? tId : undefined,
+                                    },
+                                  };
+                                }
+                                cols[colIdx] = { groups };
+                                updateItem(idx, { columns: cols });
+                              }}
+                              className="w-full h-7 px-2 rounded border border-slate-200 bg-slate-50 text-[10px] text-slate-700"
+                              title="Destination when clicking this group heading"
+                            >
+                              <option value="">Heading link: (None — text only)</option>
+                              <optgroup label="Categories (/category/...)">
+                                {categories.map((cat) => {
+                                  const slugVal =
+                                    cat.slug || cat.name.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+                                  return (
+                                    <option key={cat.name} value={`category:${slugVal}`}>
+                                      Category: {cat.name}
+                                    </option>
+                                  );
+                                })}
+                              </optgroup>
+                              {pages.length > 0 && (
+                                <optgroup label="Pages (/pages/...)">
+                                  {pages.map((pg) => (
+                                    <option key={pg.slug} value={`page:${pg.slug}`}>
+                                      Page: {pg.title}
+                                    </option>
+                                  ))}
+                                </optgroup>
+                              )}
+                            </select>
+
                             {(grp.links || []).map((lnk, lIdx) => (
                               <div key={lIdx} className="space-y-1 p-1.5 bg-slate-50 rounded border border-slate-100">
                                 <div className="flex items-center gap-1">

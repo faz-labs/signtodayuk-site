@@ -100,6 +100,9 @@ export function validateProductImport(
       } else if (rawProd.kind === 'material' && typeof rawProd.pricePerSqm === 'number' && rawProd.pricePerSqm > 0) {
         basePrice = rawProd.pricePerSqm;
         rawProd.price = basePrice;
+      } else if (typeof rawProd.basePrice === 'number' && rawProd.basePrice > 0) {
+        basePrice = rawProd.basePrice;
+        rawProd.price = basePrice;
       } else if (Array.isArray(rawProd.variants) && rawProd.variants.length > 0) {
         const varPrices = rawProd.variants
           .filter((v: any) => v && v.isActive !== false && typeof v.priceGbp === 'number' && v.priceGbp > 0)

@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getProductById, submitInquiry } from '@/lib/db.server';
 import { sendInquiryEmail } from '@/lib/email';
 import { checkRateLimit } from '@/lib/adminAuth';
-import { calculateHardwareProductPrice, calculatePerSqmPrice } from '@/lib/pricing';
+import { calculateProductPriceServer } from '@/lib/pricing';
 import { InquiryType } from '@/lib/types';
 
 const ALLOWED_TYPES = new Set<InquiryType>(['call_me', 'quote', 'general']);
@@ -112,63 +112,41 @@ export async function POST(request: NextRequest) {
       try {
         const prod = await getProductById(cleanProductId);
         if (prod) {
-          if (
-            (prod.pricingMode === 'per_sqm' || prod.kind === 'material') &&
-            typeof prod.pricePerSqm === 'number' &&
-            body.calculator &&
-            typeof body.calculator === 'object'
-          ) {
-            const calc = body.calculator as {
-              widthMm?: number;
-              heightMm?: number;
-              qty?: number;
-              finishId?: string;
-              finishName?: string;
-            };
-            const wMm = Number(calc.widthMm) || 0;
-            const hMm = Number(calc.heightMm) || 0;
-            const cQty = Math.max(1, Math.floor(Number(calc.qty) || 1));
-            const matchedFinish = prod.finishes?.find(
-              (f) =>
-                (calc.finishId && f.id === calc.finishId) ||
-                f.name.toLowerCase() === String(calc.finishName || '').toLowerCase()
-            );
+          const calc = body.calculator && typeof body.calculator === 'object' ? body.calculator : null;
+          if (calc) {
             cleanCalculator = {
-              widthMm: wMm,
-              heightMm: hMm,
-              qty: cQty,
-              ...(matchedFinish?.id ? { finishId: matchedFinish.id } : {}),
-              ...(matchedFinish?.name ? { finishName: matchedFinish.name } : {}),
+              widthMm: Number(calc.widthMm) || 0,
+              heightMm: Number(calc.heightMm) || 0,
+              qty: Math.max(1, Math.floor(Number(calc.qty) || 1)),
+              ...(calc.finishId ? { finishId: String(calc.finishId) } : {}),
+              ...(calc.finishName ? { finishName: String(calc.finishName) } : {}),
             };
-            const verified = calculatePerSqmPrice({
-              widthMm: wMm,
-              heightMm: hMm,
-              qty: cQty,
-              pricePerSqm: prod.pricePerSqm,
-              finish: matchedFinish || null,
-              minCharge: prod.minChargeGbp,
-              minChargeSqm: prod.minChargeSqm,
-              maxWidthMm: prod.maxWidthMm,
-              maxHeightMm: prod.maxHeightMm,
-            });
-            if (verified.totalGbp > 0) {
-              quotedPrice = verified.totalGbp;
-              priceSource = 'server';
-              cleanOptions['Verified Price (ex. Delivery & VAT)'] = `£${verified.totalGbp.toFixed(2)}`;
-            }
-          } else if (!prod.hidePrice && !prod.hidePriceTable) {
-            const hwPrice = calculateHardwareProductPrice({
-              product: prod,
-              variantId: cleanVariantId,
-              variantName: cleanVariantName,
-              qty: Number(qty) || 1,
-              selectedOptions: cleanOptionValues,
-            });
-            if (hwPrice.totalGbp > 0) {
-              quotedPrice = hwPrice.totalGbp;
-              priceSource = 'server';
-              cleanOptions['Verified Price (ex. Delivery & VAT)'] = `£${hwPrice.totalGbp.toFixed(2)}`;
-            }
+          }
+          const verified = calculateProductPriceServer({
+            product: prod,
+            variantId: cleanVariantId,
+            variantName: cleanVariantName,
+            optionValues: cleanOptionValues,
+            qty: calc ? Number(calc.qty) || 1 : Number(qty) || 1,
+            widthMm: calc ? Number(calc.widthMm) || undefined : undefined,
+            heightMm: calc ? Number(calc.heightMm) || undefined : undefined,
+            finishes: calc?.finishes,
+            finishId: calc?.finishId,
+            finishName: calc?.finishName,
+            perEdgeFinishes: calc?.perEdgeFinishes,
+          });
+          if (typeof verified.total === 'number' && verified.total > 0) {
+            quotedPrice = verified.total;
+            priceSource = 'server';
+            cleanOptions['Verified Price (ex. VAT)'] =
+              verified.status === 'ask'
+                ? `£${verified.total.toFixed(2)} + finish to confirm`
+                : `£${verified.total.toFixed(2)}`;
+          }
+          if (verified.breakdown?.length > 0) {
+            cleanOptions['Price Breakdown'] = verified.breakdown
+              .map((b) => `${b.label}: ${b.amount !== null ? `£${b.amount.toFixed(2)}` : 'Ask'}`)
+              .join(' | ');
           }
         }
       } catch (verifyErr) {
