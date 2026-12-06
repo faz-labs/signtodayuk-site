@@ -327,6 +327,7 @@ const SECTION_TYPE_LABELS: Record<ProductPageSectionType, string> = {
   imageCaptionRows: 'Image + Caption Rows (Base Options)',
   finishes: 'Finishes Available (from Price & Finishes tab)',
   related: 'Related Products (Max 4, off by default)',
+  video: 'Product Videos (MP4 / WebM / YouTube / Vimeo)',
 };
 
 interface OrderedSectionsEditorProps {
@@ -345,6 +346,36 @@ export function OrderedSectionsEditor({
   onChange,
 }: OrderedSectionsEditorProps) {
   const [newType, setNewType] = useState<ProductPageSectionType>('richText');
+  const [uploadingVideoKey, setUploadingVideoKey] = useState<string | null>(null);
+
+  const uploadVideoFilePresigned = async (file: File): Promise<string> => {
+    const headers = await getAdminAuthHeaders();
+    const ext = file.name.split('.').pop()?.toLowerCase() || 'mp4';
+    const fallbackMime = ext === 'webm' ? 'video/webm' : 'video/mp4';
+    const presignRes = await fetch('/api/upload/presign', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...headers },
+      body: JSON.stringify({
+        fileName: file.name,
+        fileType: file.type || fallbackMime,
+        fileSize: file.size,
+        folder: 'videos',
+      }),
+    });
+    const presign = await presignRes.json();
+    if (!presignRes.ok) {
+      throw new Error(presign.error || 'Could not authorize video upload.');
+    }
+    const putRes = await fetch(presign.uploadUrl, {
+      method: 'PUT',
+      headers: { 'Content-Type': presign.contentType || file.type || fallbackMime },
+      body: file,
+    });
+    if (!putRes.ok) {
+      throw new Error('Direct S3 video upload failed.');
+    }
+    return presign.publicUrl || presign.downloadUrl || presign.key;
+  };
 
   const addSection = (type: ProductPageSectionType) => {
     const newSec: ProductPageSection = {
@@ -367,11 +398,18 @@ export function OrderedSectionsEditor({
           ? 'Base Options'
           : type === 'related'
           ? 'Related Products'
+          : type === 'video'
+          ? 'Assembly Demonstration'
           : '',
       isVisible: true,
       items: type === 'bullets' || type === 'numbered' || type === 'description' ? [] : undefined,
       rows: type === 'imageCaptionRows' ? [{ imageUrl: '', caption: '', backgroundColour: '' }] : undefined,
       productIds: type === 'alternatives' || type === 'related' || type === 'replacementGraphics' ? [] : undefined,
+      videos:
+        type === 'video'
+          ? [{ url: '', posterUrl: '', caption: '', autoplayMuted: false, loop: false, showDownload: false }]
+          : undefined,
+      layout: type === 'video' ? 'single' : undefined,
     };
     onChange([...sections, newSec]);
   };
@@ -402,9 +440,10 @@ export function OrderedSectionsEditor({
   };
 
   const allowedTypes: ProductPageSectionType[] = isMaterial
-    ? ['description', 'bullets', 'finishes', 'richText', 'image', 'numbered', 'related']
+    ? ['description', 'video', 'bullets', 'finishes', 'richText', 'image', 'numbered', 'related']
     : [
         'description',
+        'video',
         'profit',
         'bullets',
         'specTable',
@@ -579,6 +618,262 @@ export function OrderedSectionsEditor({
               excludeId={productIdOrSlug}
               placeholder="Pick up to 4 related products..."
             />
+          )}
+
+          {sec.type === 'video' && (
+            <div className="space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <span className="text-[11px] font-bold text-slate-600">Layout:</span>
+                  <select
+                    value={sec.layout || 'single'}
+                    onChange={(e) =>
+                      updateSection(idx, { layout: e.target.value as 'single' | 'grid' })
+                    }
+                    className="h-7 px-2 rounded border border-slate-200 bg-white text-[11px] font-bold"
+                  >
+                    <option value="single">Single (Full-width stack)</option>
+                    <option value="grid">Grid (Highlight clips)</option>
+                  </select>
+                </div>
+                <span className="text-[10px] text-slate-500">
+                  Direct S3 presigned upload supports MP4/WebM up to 200 MB, or paste a YouTube/Vimeo link.
+                </span>
+              </div>
+
+              <textarea
+                rows={2}
+                value={sec.html || ''}
+                onChange={(e) => updateSection(idx, { html: e.target.value })}
+                placeholder="Optional intro HTML above videos..."
+                className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs"
+              />
+
+              {(sec.videos || []).map((vid, vIdx, arr) => {
+                const uploadKey = `${sec.id}-${vIdx}`;
+                return (
+                  <div
+                    key={vIdx}
+                    className="p-3 rounded-lg bg-slate-50 border border-slate-200 space-y-2"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[11px] font-bold text-slate-700">
+                        Video #{vIdx + 1}
+                      </span>
+                      <div className="flex items-center gap-1">
+                        <button
+                          type="button"
+                          disabled={vIdx === 0}
+                          onClick={() => {
+                            const copy = [...(sec.videos || [])];
+                            const [moved] = copy.splice(vIdx, 1);
+                            copy.splice(vIdx - 1, 0, moved);
+                            updateSection(idx, { videos: copy });
+                          }}
+                          className="p-1 rounded border border-slate-200 bg-white disabled:opacity-30 cursor-pointer"
+                          title="Move up"
+                        >
+                          <ArrowUp className="h-3 w-3" />
+                        </button>
+                        <button
+                          type="button"
+                          disabled={vIdx === arr.length - 1}
+                          onClick={() => {
+                            const copy = [...(sec.videos || [])];
+                            const [moved] = copy.splice(vIdx, 1);
+                            copy.splice(vIdx + 1, 0, moved);
+                            updateSection(idx, { videos: copy });
+                          }}
+                          className="p-1 rounded border border-slate-200 bg-white disabled:opacity-30 cursor-pointer"
+                          title="Move down"
+                        >
+                          <ArrowDown className="h-3 w-3" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            updateSection(idx, {
+                              videos: (sec.videos || []).filter((_, k) => k !== vIdx),
+                            })
+                          }
+                          className="p-1 rounded border border-rose-200 text-rose-600 bg-white cursor-pointer"
+                          title="Remove video"
+                        >
+                          <Trash className="h-3 w-3" />
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap gap-2">
+                      <input
+                        type="text"
+                        value={vid.url}
+                        onChange={(e) =>
+                          updateSection(idx, {
+                            videos: (sec.videos || []).map((item, k) =>
+                              k === vIdx ? { ...item, url: e.target.value } : item
+                            ),
+                          })
+                        }
+                        placeholder="Video URL (.mp4, .webm, YouTube, or Vimeo)"
+                        className="flex-1 min-w-[200px] h-8 px-2.5 rounded border border-slate-200 bg-white text-[11px]"
+                      />
+                      <label className="inline-flex items-center gap-1 px-2.5 h-8 rounded border border-slate-200 bg-slate-900 text-white text-[11px] font-bold cursor-pointer">
+                        <UploadSimple className="h-3.5 w-3.5" />
+                        <span>
+                          {uploadingVideoKey === uploadKey ? 'Uploading video...' : 'Upload MP4/WebM'}
+                        </span>
+                        <input
+                          type="file"
+                          accept="video/mp4,video/webm,.mp4,.webm"
+                          className="hidden"
+                          onChange={async (e) => {
+                            const file = e.target.files?.[0];
+                            if (!file) return;
+                            setUploadingVideoKey(uploadKey);
+                            try {
+                              const url = await uploadVideoFilePresigned(file);
+                              updateSection(idx, {
+                                videos: (sec.videos || []).map((item, k) =>
+                                  k === vIdx ? { ...item, url } : item
+                                ),
+                              });
+                            } catch (err: any) {
+                              alert(err?.message || 'Video upload failed.');
+                            } finally {
+                              setUploadingVideoKey(null);
+                              e.target.value = '';
+                            }
+                          }}
+                        />
+                      </label>
+                    </div>
+
+                    <div className="flex flex-wrap gap-2">
+                      <input
+                        type="text"
+                        value={vid.posterUrl || ''}
+                        onChange={(e) =>
+                          updateSection(idx, {
+                            videos: (sec.videos || []).map((item, k) =>
+                              k === vIdx ? { ...item, posterUrl: e.target.value } : item
+                            ),
+                          })
+                        }
+                        placeholder="Poster image URL (optional thumbnail shown before play)"
+                        className="flex-1 min-w-[180px] h-8 px-2.5 rounded border border-slate-200 bg-white text-[11px]"
+                      />
+                      <label className="inline-flex items-center gap-1 px-2.5 h-8 rounded border border-slate-200 bg-white hover:bg-slate-100 text-[11px] font-bold cursor-pointer">
+                        <UploadSimple className="h-3.5 w-3.5" />
+                        <span>Upload Poster</span>
+                        <input
+                          type="file"
+                          accept="image/*"
+                          className="hidden"
+                          onChange={async (e) => {
+                            const file = e.target.files?.[0];
+                            if (!file) return;
+                            try {
+                              const url = await uploadImageFile(file);
+                              updateSection(idx, {
+                                videos: (sec.videos || []).map((item, k) =>
+                                  k === vIdx ? { ...item, posterUrl: url } : item
+                                ),
+                              });
+                            } catch (err: any) {
+                              alert(err?.message || 'Poster upload failed.');
+                            } finally {
+                              e.target.value = '';
+                            }
+                          }}
+                        />
+                      </label>
+                    </div>
+
+                    <input
+                      type="text"
+                      value={vid.caption || ''}
+                      onChange={(e) =>
+                        updateSection(idx, {
+                          videos: (sec.videos || []).map((item, k) =>
+                            k === vIdx ? { ...item, caption: e.target.value } : item
+                          ),
+                        })
+                      }
+                      placeholder="Caption (optional)"
+                      className="w-full h-8 px-2.5 rounded border border-slate-200 bg-white text-[11px]"
+                    />
+
+                    <div className="flex flex-wrap gap-4 pt-1">
+                      <label className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-700 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={Boolean(vid.autoplayMuted)}
+                          onChange={(e) =>
+                            updateSection(idx, {
+                              videos: (sec.videos || []).map((item, k) =>
+                                k === vIdx ? { ...item, autoplayMuted: e.target.checked } : item
+                              ),
+                            })
+                          }
+                        />
+                        <span>Autoplay muted (only when visible)</span>
+                      </label>
+                      <label className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-700 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={Boolean(vid.loop)}
+                          onChange={(e) =>
+                            updateSection(idx, {
+                              videos: (sec.videos || []).map((item, k) =>
+                                k === vIdx ? { ...item, loop: e.target.checked } : item
+                              ),
+                            })
+                          }
+                        />
+                        <span>Loop</span>
+                      </label>
+                      <label className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-700 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={Boolean(vid.showDownload)}
+                          onChange={(e) =>
+                            updateSection(idx, {
+                              videos: (sec.videos || []).map((item, k) =>
+                                k === vIdx ? { ...item, showDownload: e.target.checked } : item
+                              ),
+                            })
+                          }
+                        />
+                        <span>Show &ldquo;Download video&rdquo; button</span>
+                      </label>
+                    </div>
+                  </div>
+                );
+              })}
+
+              <button
+                type="button"
+                onClick={() =>
+                  updateSection(idx, {
+                    videos: [
+                      ...(sec.videos || []),
+                      {
+                        url: '',
+                        posterUrl: '',
+                        caption: '',
+                        autoplayMuted: false,
+                        loop: false,
+                        showDownload: false,
+                      },
+                    ],
+                  })
+                }
+                className="text-xs font-bold text-[#012169] hover:underline cursor-pointer"
+              >
+                + Add Another Video
+              </button>
+            </div>
           )}
 
           {sec.type === 'image' && (

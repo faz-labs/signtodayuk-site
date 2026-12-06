@@ -256,6 +256,59 @@ describe('Security Hardening Verification', () => {
       })
     );
     assert.equal(oversizeRes.status, 400);
+
+    // Videos allow up to 200 MB (reject > 200 MB), posters allow WebP (reject > 50 MB)
+    const oversizeVideoRes = await postPresign(
+      new NextRequest('http://localhost:3000/api/upload/presign', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${TEST_API_TOKEN}`,
+        },
+        body: JSON.stringify({
+          fileName: 'assembly-demo.mp4',
+          fileType: 'video/mp4',
+          fileSize: 210 * 1024 * 1024,
+          folder: 'videos',
+        }),
+      })
+    );
+    assert.equal(oversizeVideoRes.status, 400);
+
+    // Valid 120MB MP4 and valid WebP pass extension & size validation (returns 503 if S3 env unset in test, never 400)
+    const validVideoRes = await postPresign(
+      new NextRequest('http://localhost:3000/api/upload/presign', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${TEST_API_TOKEN}`,
+        },
+        body: JSON.stringify({
+          fileName: 'assembly-demo.mp4',
+          fileType: 'video/mp4',
+          fileSize: 120 * 1024 * 1024,
+          folder: 'videos',
+        }),
+      })
+    );
+    assert.notEqual(validVideoRes.status, 400);
+
+    const validWebpRes = await postPresign(
+      new NextRequest('http://localhost:3000/api/upload/presign', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${TEST_API_TOKEN}`,
+        },
+        body: JSON.stringify({
+          fileName: 'video-poster.webp',
+          fileType: 'image/webp',
+          fileSize: 512 * 1024,
+          folder: 'posters',
+        }),
+      })
+    );
+    assert.notEqual(validWebpRes.status, 400);
   });
 
   test('6. Customer upload-order enforces extension allowlist & size limit and generates safe orders/YYYY/MM key', async () => {

@@ -221,6 +221,72 @@
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='48' height='14' viewBox='0 0 48 14'%3E%3Cpath fill='%23FF8A14' d='M0 0 L6 9 L12 4 L19 12 L27 5 L34 11 L41 3 L48 10 L48 0 Z'/%3E%3C/svg%3E");
 }
 
+/* Full-bleed edge-to-edge band inside centered layout container (B2) */
+.vb-full-bleed {
+  position: relative;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 100vw;
+  max-width: 100vw;
+}
+
+/* Marquee continuous scrolling track for brand logo strip (B4) */
+@keyframes vb-marquee {
+  0% {
+    transform: translate3d(0, 0, 0);
+  }
+  100% {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+.vb-marquee-track {
+  display: flex;
+  width: max-content;
+  animation: vb-marquee var(--marquee-duration, 40s) linear infinite;
+}
+
+.vb-marquee-wrap:hover .vb-marquee-track {
+  animation-play-state: paused;
+}
+
+/* Mega menu / dropdown 150ms fade + slide down (B8) */
+@keyframes vb-menu-enter {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.vb-menu-enter {
+  animation: vb-menu-enter 150ms ease-out forwards;
+}
+
+/* Subtle section reveal on viewport entry (B8) */
+.vb-reveal {
+  opacity: 0;
+  transform: translateY(12px);
+  transition: opacity 400ms ease-out, transform 400ms ease-out;
+}
+
+.vb-reveal-visible {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+/* Product tile hover lift (B8) */
+.vb-product-card {
+  transition: border-color 200ms ease, transform 250ms ease, box-shadow 250ms ease;
+}
+
+.vb-product-card:hover {
+  transform: translateY(-2px);
+}
+
 /* Seasonal Snow Animation */
 @keyframes vb-snowfall {
   0% {
@@ -249,5 +315,21 @@
   .vb-snowflake {
     animation: none !important;
     display: none !important;
+  }
+  .vb-marquee-track {
+    animation: none !important;
+  }
+  .vb-menu-enter {
+    animation: none !important;
+  }
+  .vb-reveal {
+    opacity: 1 !important;
+    transform: none !important;
+    transition: none !important;
+  }
+  .vb-product-card,
+  .vb-product-card:hover {
+    transform: none !important;
+    transition: none !important;
   }
 }

@@ -1,7 +1,15 @@
 'use client';
 
-import React, { useState, useRef, useMemo } from 'react';
-import { DynamicSection, DynamicSectionInput, DynamicSectionType, CategoryConfig, Product } from '@/lib/types';
+import React, { useState, useRef, useMemo, useEffect } from 'react';
+import {
+  DynamicSection,
+  DynamicSectionInput,
+  DynamicSectionType,
+  CategoryConfig,
+  HeroSliderItem,
+  NavItem,
+  Product,
+} from '@/lib/types';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
 import { Modal } from '@/components/ui/Modal';
@@ -100,6 +108,16 @@ export function SectionManager({
   const [formEndDate, setFormEndDate] = useState('');
   const [formColumns, setFormColumns] = useState<number>(6);
   const [formShowDivider, setFormShowDivider] = useState(true);
+  const [formBand, setFormBand] = useState<'none' | 'dark' | 'darker'>('none');
+  const [formHeroSlides, setFormHeroSlides] = useState<HeroSliderItem[]>([]);
+  const [formAutoAdvanceMs, setFormAutoAdvanceMs] = useState<number>(7000);
+  const [formLogoAnimate, setFormLogoAnimate] = useState<'static' | 'marquee'>('marquee');
+  const [formLogoSpeedSeconds, setFormLogoSpeedSeconds] = useState<number>(40);
+  const [formLogoMonochrome, setFormLogoMonochrome] = useState<boolean>(true);
+  const [navItems, setNavItems] = useState<NavItem[]>([]);
+  const [draggedSlideIdx, setDraggedSlideIdx] = useState<number | null>(null);
+  const [draggedProdIdx, setDraggedProdIdx] = useState<number | null>(null);
+  const [uploadingSlideKey, setUploadingSlideKey] = useState<string | null>(null);
   const [formHeroButtons, setFormHeroButtons] = useState<
     Array<{ label: string; href: string; action?: 'link' | 'calculator'; style?: 'primary' | 'dark' | 'outline' }>
   >([]);
@@ -110,8 +128,44 @@ export function SectionManager({
     Array<{ imageUrl?: string; title: string; subtitle?: string; description?: string; href: string; badge?: string }>
   >([]);
   const [formDepartmentButtons, setFormDepartmentButtons] = useState<
-    Array<{ label: string; href: string; imageUrl?: string }>
+    Array<{ label: string; href: string; navItemId?: string; imageUrl?: string }>
   >([]);
+
+  useEffect(() => {
+    let active = true;
+    getAdminAuthHeaders()
+      .then((headers) =>
+        fetch('/api/admin/content?collection=navigation', { headers })
+      )
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!active || !data?.items) return;
+        const list = (data.items as NavItem[])
+          .filter((n) => n && n.label)
+          .sort((a, b) => (a.order ?? 99) - (b.order ?? 99));
+        setNavItems(list);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const uploadSingleImageToS3 = async (file: File): Promise<string> => {
+    const optimizedFile = await convertAndOptimizeImage(file);
+    const formData = new FormData();
+    formData.append('files', optimizedFile);
+    const response = await fetch('/api/upload', {
+      method: 'POST',
+      headers: await getAdminAuthHeaders(),
+      body: formData,
+    });
+    const data = await response.json();
+    if (!response.ok || !Array.isArray(data.urls) || !data.urls[0]) {
+      throw new Error(data.error || 'Failed to upload image to S3.');
+    }
+    return data.urls[0];
+  };
   const [formUspItems, setFormUspItems] = useState<
     Array<{ icon: string; title: string; subtitle?: string; body?: string }>
   >([]);
@@ -187,6 +241,12 @@ export function SectionManager({
     setFormEndDate('');
     setFormColumns(6);
     setFormShowDivider(true);
+    setFormBand('none');
+    setFormHeroSlides([]);
+    setFormAutoAdvanceMs(7000);
+    setFormLogoAnimate('marquee');
+    setFormLogoSpeedSeconds(40);
+    setFormLogoMonochrome(true);
     setFormHeroButtons([{ label: 'Price Calculator', href: '#', action: 'calculator', style: 'primary' }]);
     setFormOverlapCards([]);
     setFormFeatureCards([]);
@@ -242,6 +302,12 @@ export function SectionManager({
     setFormEndDate(sec.endDate || '');
     setFormColumns(sec.columns || 6);
     setFormShowDivider(sec.showDivider !== false);
+    setFormBand(sec.band || 'none');
+    setFormHeroSlides(sec.heroSlides || []);
+    setFormAutoAdvanceMs(sec.autoAdvanceMs ?? 7000);
+    setFormLogoAnimate(sec.animate || (sec.logoCarousel ? 'marquee' : 'static'));
+    setFormLogoSpeedSeconds(sec.speedSeconds ?? 40);
+    setFormLogoMonochrome(sec.monochrome !== false);
     setFormHeroButtons(sec.heroButtons || []);
     setFormOverlapCards(sec.overlapCards || []);
     setFormFeatureCards(sec.featureCards || []);
@@ -332,8 +398,13 @@ export function SectionManager({
     const isTileGrid =
       formType === 'tile_grid_4' ||
       formType === 'product_grid' ||
+      formType === 'feature_cards' ||
       formType === 'horizontal_scroll' ||
       formType === 'grid_8_tiles';
+    const hasManualFeatureCards =
+      formType === 'feature_cards' &&
+      formFeatureCards.some((c) => c.title.trim());
+
     return {
       title: formTitle.trim(),
       subtitle: formSubtitle.trim() || undefined,
@@ -343,26 +414,54 @@ export function SectionManager({
       startDate: formStartDate.trim() || undefined,
       endDate: formEndDate.trim() || undefined,
       type: formType,
-      sourceType: isTileGrid ? formSourceType : undefined,
-      columns: formType === 'product_grid' ? Number(formColumns) || 6 : undefined,
-      rows: formType === 'tile_grid_4' || formType === 'product_grid' ? Number(formRows) || (formType === 'product_grid' ? 2 : 4) : undefined,
+      band: formType === 'hero_slider' || formType === 'hero' ? 'none' : formBand,
+      sourceType: isTileGrid && !hasManualFeatureCards ? formSourceType : undefined,
+      columns:
+        formType === 'product_grid' || formType === 'feature_cards'
+          ? Number(formColumns) || (formType === 'feature_cards' ? 4 : 6)
+          : undefined,
+      rows:
+        formType === 'tile_grid_4' || formType === 'product_grid'
+          ? Number(formRows) || (formType === 'product_grid' ? 2 : 4)
+          : undefined,
       maxTiles:
         formType === 'product_grid'
           ? (Number(formColumns) || 6) * (Number(formRows) || 2)
           : formType === 'tile_grid_4'
-          ? (Number(formRows) || 4) * 4
-          : undefined,
+            ? (Number(formRows) || 4) * 4
+            : undefined,
       categoryName:
-        isTileGrid && formSourceType === 'category'
+        isTileGrid && !hasManualFeatureCards && formSourceType === 'category'
           ? formCategoryNames[0] || formCategoryName
           : undefined,
-      categoryNames: isTileGrid && formSourceType === 'category' ? formCategoryNames : undefined,
-      productIds: isTileGrid && formSourceType === 'products' ? formProductIds : undefined,
-      logoStripItems: formType === 'logo_strip' ? formLogoStripItems.filter((l) => l.imageUrl) : undefined,
+      categoryNames:
+        isTileGrid && !hasManualFeatureCards && formSourceType === 'category'
+          ? formCategoryNames
+          : undefined,
+      productIds:
+        isTileGrid && !hasManualFeatureCards && formSourceType === 'products'
+          ? formProductIds
+          : undefined,
+      heroSlides:
+        formType === 'hero_slider'
+          ? formHeroSlides.filter((s) => s.heading.trim() || s.imageUrl.trim())
+          : undefined,
+      autoAdvanceMs:
+        formType === 'hero_slider' ? Math.max(0, Number(formAutoAdvanceMs) || 0) : undefined,
+      logoStripItems:
+        formType === 'logo_strip' ? formLogoStripItems.filter((l) => l.imageUrl) : undefined,
+      animate: formType === 'logo_strip' ? formLogoAnimate : undefined,
+      speedSeconds:
+        formType === 'logo_strip' ? Math.max(10, Number(formLogoSpeedSeconds) || 40) : undefined,
+      monochrome: formType === 'logo_strip' ? formLogoMonochrome : undefined,
       heroButtons: formType === 'hero' ? formHeroButtons.filter((b) => b.label.trim()) : undefined,
       overlapCards: formType === 'hero' ? formOverlapCards.filter((c) => c.title.trim()) : undefined,
-      featureCards: formType === 'feature_cards' ? formFeatureCards.filter((c) => c.title.trim()) : undefined,
-      departmentButtons: formType === 'department_buttons' ? formDepartmentButtons.filter((d) => d.label.trim()) : undefined,
+      featureCards:
+        formType === 'feature_cards' ? formFeatureCards.filter((c) => c.title.trim()) : undefined,
+      departmentButtons:
+        formType === 'department_buttons'
+          ? formDepartmentButtons.filter((d) => d.label.trim() || d.navItemId)
+          : undefined,
       uspItems: formType === 'usp_row' ? formUspItems.filter((u) => u.title.trim()) : undefined,
       ctaButtons: formType === 'cta_band' ? formCtaButtons.filter((b) => b.label.trim()) : undefined,
       showDivider: formType === 'usp_row' ? formShowDivider : undefined,
@@ -386,6 +485,9 @@ export function SectionManager({
 
   const validateSectionForm = (): string | null => {
     if (!formTitle.trim()) return 'Section title is required.';
+    if (formType === 'hero_slider' && formHeroSlides.filter((s) => s.heading.trim()).length === 0) {
+      return 'Please add at least one slide with a heading for the Hero Slider.';
+    }
     if (formType === 'single_image' && !formImageUrl.trim()) {
       return 'Please upload or provide an image URL for the Single Image section.';
     }
@@ -933,28 +1035,44 @@ export function SectionManager({
             </div>
           </div>
 
+          {/* Full-Bleed Background Band Selector (B2) */}
+          {formType !== 'hero_slider' && formType !== 'hero' && (
+            <div className="flex flex-wrap items-center gap-3 p-3 rounded-xl bg-slate-50 border border-slate-200">
+              <label className="text-xs font-bold text-slate-700">Background Band (Full-Bleed):</label>
+              <select
+                value={formBand}
+                onChange={(e) => setFormBand(e.target.value as 'none' | 'dark' | 'darker')}
+                className="h-8 px-3 rounded-lg border border-slate-200 bg-white text-xs font-bold"
+              >
+                <option value="none">None (Default page background)</option>
+                <option value="dark">Dark Band (--c-secondary / #242b33)</option>
+                <option value="darker">Darker Band (#13171b)</option>
+              </select>
+            </div>
+          )}
+
           {/* 4 Layout Type Options */}
           <div>
             <label className="block text-xs font-bold text-slate-700 mb-2">
               Section Layout Type <span className="text-rose-500">*</span>
             </label>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
-              {/* Part B5 Venture Redesign Section Types */}
+              {/* Part B1 + B5 Venture Redesign Section Types */}
               {[
-                { id: 'hero', label: 'Hero + 4 Cards', desc: 'Full-width hero banner with CTAs & 4 overlapping cards.' },
-                { id: 'feature_cards', label: 'Feature Cards', desc: '2-up or 3-up photo feature cards row.' },
-                { id: 'department_buttons', label: 'Department Buttons', desc: '6 full-width department tiles.' },
-                { id: 'product_grid', label: '6-Col Product Grid', desc: 'Popular grid (6 cols × 2 rows = 12 tiles).' },
-                { id: 'usp_row', label: 'USP Icon Row', desc: '4-column USP icons + title + short copy.' },
+                { id: 'hero_slider', label: 'Hero Slider', desc: '450px full-bleed crossfade slider + 4 overlapping selector cards.' },
+                { id: 'hero', label: 'Hero + 4 Cards', desc: 'Static full-bleed hero banner with CTAs & 4 cards.' },
+                { id: 'feature_cards', label: 'Feature Cards', desc: '4-up (or 2/3-up) What\'s New / picked product cards.' },
+                { id: 'department_buttons', label: 'Department Buttons', desc: '6 full-width orange department buttons.' },
+                { id: 'product_grid', label: '6-Col Product Grid', desc: 'Popular grid (6 cols × 2 rows = 12 picked tiles).' },
+                { id: 'usp_row', label: 'USP Icon Row', desc: '4-column white outline icons + title + body.' },
                 { id: 'cta_band', label: 'Torn-Paper CTA Band', desc: 'Full-bleed orange torn-paper promo band.' },
               ].map((opt) => (
                 <label
                   key={opt.id}
-                  className={`flex flex-col p-3 rounded-xl border cursor-pointer transition-all ${
-                    formType === opt.id
-                      ? 'border-[#ff8a14] bg-orange-50/70 ring-2 ring-[#ff8a14]/20'
-                      : 'border-slate-200 bg-white hover:bg-slate-50'
-                  }`}
+                  className={`flex flex-col p-3 rounded-xl border cursor-pointer transition-all ${formType === opt.id
+                    ? 'border-[#ff8a14] bg-orange-50/70 ring-2 ring-[#ff8a14]/20'
+                    : 'border-slate-200 bg-white hover:bg-slate-50'
+                    }`}
                 >
                   <div className="flex items-center gap-2 mb-1">
                     <input
@@ -1140,6 +1258,382 @@ export function SectionManager({
               </label>
             </div>
           </div>
+
+          {/* ======================================================== */}
+          {/* CONDITIONAL: B1 HERO SLIDER CONFIGURATION                */}
+          {/* ======================================================== */}
+          {formType === 'hero_slider' && (
+            <div className="space-y-3 p-4 rounded-2xl bg-orange-50/40 border border-orange-200">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h4 className="text-xs font-black uppercase tracking-wider text-slate-900">
+                    Hero Slider Slides (Drag to reorder — up to 4 selector cards on desktop)
+                  </h4>
+                  <p className="text-[11px] text-slate-500">
+                    Recommend 2000px wide WebP background image. First active slide is preloaded as the LCP image.
+                  </p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <label className="text-[11px] font-bold text-slate-700">Auto-advance (ms, 0=off):</label>
+                  <input
+                    type="number"
+                    min={0}
+                    step={500}
+                    value={formAutoAdvanceMs}
+                    onChange={(e) => setFormAutoAdvanceMs(Math.max(0, Number(e.target.value) || 0))}
+                    className="w-24 h-8 px-2 rounded border border-slate-200 bg-white text-xs font-bold"
+                  />
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setFormHeroSlides((prev) => [
+                        ...prev,
+                        {
+                          id: `slide_${Date.now()}`,
+                          imageUrl: '',
+                          thumbUrl: '',
+                          cardTitle: `Slide ${prev.length + 1}`,
+                          eyebrow: '',
+                          heading: '',
+                          body: '',
+                          button: { label: 'View Range', href: '/all-products', action: 'link' },
+                          isActive: true,
+                        },
+                      ])
+                    }
+                    className="px-3 h-8 rounded-lg bg-[#012169] text-white text-xs font-bold cursor-pointer"
+                  >
+                    + Add Slide
+                  </button>
+                </div>
+              </div>
+
+              {formHeroSlides.length === 0 ? (
+                <div className="p-4 rounded-xl border border-dashed border-orange-300 bg-white text-xs text-slate-500 text-center">
+                  No slides yet. Click &ldquo;+ Add Slide&rdquo; to add up to 4 slides.
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  {formHeroSlides.map((slide, sIdx) => (
+                    <div
+                      key={slide.id || sIdx}
+                      draggable
+                      onDragStart={() => setDraggedSlideIdx(sIdx)}
+                      onDragOver={(e) => e.preventDefault()}
+                      onDrop={() => {
+                        if (draggedSlideIdx === null || draggedSlideIdx === sIdx) return;
+                        setFormHeroSlides((prev) => moveArrayItem(prev, draggedSlideIdx, sIdx));
+                        setDraggedSlideIdx(null);
+                      }}
+                      className="p-3 rounded-xl bg-white border border-slate-200 shadow-2xs space-y-2.5"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          <DotsSixVertical weight="bold" className="h-4 w-4 text-slate-400 cursor-grab" />
+                          <span className="text-xs font-black text-slate-800">
+                            Slide #{sIdx + 1}
+                          </span>
+                          <label className="inline-flex items-center gap-1 text-[11px] font-bold text-slate-700 cursor-pointer ml-2">
+                            <input
+                              type="checkbox"
+                              checked={slide.isActive !== false}
+                              onChange={(e) =>
+                                setFormHeroSlides((prev) =>
+                                  prev.map((it, i) =>
+                                    i === sIdx ? { ...it, isActive: e.target.checked } : it
+                                  )
+                                )
+                              }
+                            />
+                            <span>Active</span>
+                          </label>
+                        </div>
+                        <div className="flex items-center gap-1">
+                          <button
+                            type="button"
+                            disabled={sIdx === 0}
+                            onClick={() =>
+                              setFormHeroSlides((prev) => moveArrayItem(prev, sIdx, sIdx - 1))
+                            }
+                            className="p-1 rounded bg-slate-100 disabled:opacity-30 cursor-pointer"
+                            title="Move up"
+                          >
+                            <CaretUp weight="bold" className="h-3 w-3" />
+                          </button>
+                          <button
+                            type="button"
+                            disabled={sIdx === formHeroSlides.length - 1}
+                            onClick={() =>
+                              setFormHeroSlides((prev) => moveArrayItem(prev, sIdx, sIdx + 1))
+                            }
+                            className="p-1 rounded bg-slate-100 disabled:opacity-30 cursor-pointer"
+                            title="Move down"
+                          >
+                            <CaretDown weight="bold" className="h-3 w-3" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setFormHeroSlides((prev) => prev.filter((_, i) => i !== sIdx))
+                            }
+                            className="p-1 rounded bg-rose-50 text-rose-600 cursor-pointer"
+                            title="Remove slide"
+                          >
+                            <Trash weight="bold" className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                      </div>
+
+                      {/* Image & Thumb URL + Direct S3 Upload */}
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        <div className="flex gap-1.5">
+                          <input
+                            type="text"
+                            value={slide.imageUrl}
+                            onChange={(e) =>
+                              setFormHeroSlides((prev) =>
+                                prev.map((it, i) =>
+                                  i === sIdx ? { ...it, imageUrl: e.target.value } : it
+                                )
+                              )
+                            }
+                            placeholder="Background image URL (2000px WebP)"
+                            className="flex-1 h-8 px-2 rounded border border-slate-200 text-xs"
+                          />
+                          <label className="inline-flex items-center gap-1 px-2.5 h-8 rounded bg-slate-900 text-white text-[11px] font-bold cursor-pointer shrink-0">
+                            <UploadSimple className="h-3.5 w-3.5" />
+                            <span>
+                              {uploadingSlideKey === `bg-${sIdx}` ? '...' : 'Upload'}
+                            </span>
+                            <input
+                              type="file"
+                              accept="image/*"
+                              className="hidden"
+                              onChange={async (e) => {
+                                const f = e.target.files?.[0];
+                                if (!f) return;
+                                setUploadingSlideKey(`bg-${sIdx}`);
+                                try {
+                                  const url = await uploadSingleImageToS3(f);
+                                  setFormHeroSlides((prev) =>
+                                    prev.map((it, i) =>
+                                      i === sIdx ? { ...it, imageUrl: url } : it
+                                    )
+                                  );
+                                } catch (err: any) {
+                                  setModalError(err?.message || 'Upload failed.');
+                                } finally {
+                                  setUploadingSlideKey(null);
+                                  e.target.value = '';
+                                }
+                              }}
+                            />
+                          </label>
+                        </div>
+
+                        <div className="flex gap-1.5">
+                          <input
+                            type="text"
+                            value={slide.thumbUrl || ''}
+                            onChange={(e) =>
+                              setFormHeroSlides((prev) =>
+                                prev.map((it, i) =>
+                                  i === sIdx ? { ...it, thumbUrl: e.target.value } : it
+                                )
+                              )
+                            }
+                            placeholder="Optional card thumb URL (falls back to bg)"
+                            className="flex-1 h-8 px-2 rounded border border-slate-200 text-xs"
+                          />
+                          <label className="inline-flex items-center gap-1 px-2.5 h-8 rounded bg-slate-100 hover:bg-slate-200 text-slate-800 text-[11px] font-bold cursor-pointer shrink-0">
+                            <UploadSimple className="h-3.5 w-3.5" />
+                            <span>
+                              {uploadingSlideKey === `th-${sIdx}` ? '...' : 'Thumb'}
+                            </span>
+                            <input
+                              type="file"
+                              accept="image/*"
+                              className="hidden"
+                              onChange={async (e) => {
+                                const f = e.target.files?.[0];
+                                if (!f) return;
+                                setUploadingSlideKey(`th-${sIdx}`);
+                                try {
+                                  const url = await uploadSingleImageToS3(f);
+                                  setFormHeroSlides((prev) =>
+                                    prev.map((it, i) =>
+                                      i === sIdx ? { ...it, thumbUrl: url } : it
+                                    )
+                                  );
+                                } catch (err: any) {
+                                  setModalError(err?.message || 'Upload failed.');
+                                } finally {
+                                  setUploadingSlideKey(null);
+                                  e.target.value = '';
+                                }
+                              }}
+                            />
+                          </label>
+                        </div>
+                      </div>
+
+                      {/* Card Title, Eyebrow, Heading */}
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                        <input
+                          type="text"
+                          value={slide.cardTitle}
+                          onChange={(e) =>
+                            setFormHeroSlides((prev) =>
+                              prev.map((it, i) =>
+                                i === sIdx ? { ...it, cardTitle: e.target.value } : it
+                              )
+                            )
+                          }
+                          placeholder="Selector card title (short)"
+                          className="h-8 px-2 rounded border border-slate-200 text-xs font-bold"
+                        />
+                        <input
+                          type="text"
+                          value={slide.eyebrow || ''}
+                          onChange={(e) =>
+                            setFormHeroSlides((prev) =>
+                              prev.map((it, i) =>
+                                i === sIdx ? { ...it, eyebrow: e.target.value } : it
+                              )
+                            )
+                          }
+                          placeholder="Eyebrow (e.g. UPDATED MATERIAL)"
+                          className="h-8 px-2 rounded border border-slate-200 text-xs"
+                        />
+                        <input
+                          type="text"
+                          value={slide.heading}
+                          onChange={(e) =>
+                            setFormHeroSlides((prev) =>
+                              prev.map((it, i) =>
+                                i === sIdx ? { ...it, heading: e.target.value } : it
+                              )
+                            )
+                          }
+                          placeholder="Hero Heading (H1) *"
+                          className="h-8 px-2 rounded border border-slate-200 text-xs font-bold"
+                        />
+                      </div>
+
+                      <textarea
+                        rows={2}
+                        value={slide.body || ''}
+                        onChange={(e) =>
+                          setFormHeroSlides((prev) =>
+                            prev.map((it, i) =>
+                              i === sIdx ? { ...it, body: e.target.value } : it
+                            )
+                          )
+                        }
+                        placeholder="Short slide paragraph..."
+                        className="w-full p-2 rounded border border-slate-200 text-xs"
+                      />
+
+                      {/* Button + Per-Slide Dates */}
+                      <div className="grid grid-cols-1 sm:grid-cols-5 gap-2">
+                        <input
+                          type="text"
+                          value={slide.button?.label || ''}
+                          onChange={(e) =>
+                            setFormHeroSlides((prev) =>
+                              prev.map((it, i) =>
+                                i === sIdx
+                                  ? {
+                                      ...it,
+                                      button: {
+                                        ...(it.button || { label: '', href: '', action: 'link' }),
+                                        label: e.target.value,
+                                      },
+                                    }
+                                  : it
+                              )
+                            )
+                          }
+                          placeholder="Button label"
+                          className="h-8 px-2 rounded border border-slate-200 text-xs"
+                        />
+                        <select
+                          value={slide.button?.action || 'link'}
+                          onChange={(e) =>
+                            setFormHeroSlides((prev) =>
+                              prev.map((it, i) =>
+                                i === sIdx
+                                  ? {
+                                      ...it,
+                                      button: {
+                                        ...(it.button || { label: '', href: '' }),
+                                        action: e.target.value as 'link' | 'calculator',
+                                      },
+                                    }
+                                  : it
+                              )
+                            )
+                          }
+                          className="h-8 px-2 rounded border border-slate-200 bg-white text-xs font-bold"
+                        >
+                          <option value="link">Link URL</option>
+                          <option value="calculator">Open Price Calculator</option>
+                        </select>
+                        <input
+                          type="text"
+                          value={slide.button?.href || ''}
+                          disabled={slide.button?.action === 'calculator'}
+                          onChange={(e) =>
+                            setFormHeroSlides((prev) =>
+                              prev.map((it, i) =>
+                                i === sIdx
+                                  ? {
+                                      ...it,
+                                      button: {
+                                        ...(it.button || { label: '', action: 'link' }),
+                                        href: e.target.value,
+                                      },
+                                    }
+                                  : it
+                              )
+                            )
+                          }
+                          placeholder="/contact or /pages/flags"
+                          className="h-8 px-2 rounded border border-slate-200 text-xs disabled:opacity-40"
+                        />
+                        <input
+                          type="date"
+                          title="Slide start date (optional)"
+                          value={slide.startDate || ''}
+                          onChange={(e) =>
+                            setFormHeroSlides((prev) =>
+                              prev.map((it, i) =>
+                                i === sIdx ? { ...it, startDate: e.target.value } : it
+                              )
+                            )
+                          }
+                          className="h-8 px-2 rounded border border-slate-200 text-[11px]"
+                        />
+                        <input
+                          type="date"
+                          title="Slide end date (optional)"
+                          value={slide.endDate || ''}
+                          onChange={(e) =>
+                            setFormHeroSlides((prev) =>
+                              prev.map((it, i) =>
+                                i === sIdx ? { ...it, endDate: e.target.value } : it
+                              )
+                            )
+                          }
+                          className="h-8 px-2 rounded border border-slate-200 text-[11px]"
+                        />
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
 
           {/* ======================================================== */}
           {/* CONDITIONAL: PART B5 SECTIONS                            */}
@@ -1393,6 +1887,29 @@ export function SectionManager({
               </div>
               {formDepartmentButtons.map((d, idx) => (
                 <div key={idx} className="grid grid-cols-12 gap-1.5">
+                  <select
+                    value={d.navItemId || ''}
+                    onChange={(e) => {
+                      const chosenNavId = e.target.value;
+                      const matchedNav = navItems.find((n) => n.id === chosenNavId);
+                      const next = [...formDepartmentButtons];
+                      next[idx] = {
+                        ...d,
+                        navItemId: chosenNavId || undefined,
+                        label: matchedNav ? matchedNav.label : d.label,
+                        href: matchedNav?.href ? matchedNav.href : d.href,
+                      };
+                      setFormDepartmentButtons(next);
+                    }}
+                    className="col-span-3 h-8 px-1.5 rounded border border-slate-200 bg-white text-xs font-semibold"
+                  >
+                    <option value="">Custom link</option>
+                    {navItems.map((n) => (
+                      <option key={n.id} value={n.id}>
+                        Nav: {n.label}
+                      </option>
+                    ))}
+                  </select>
                   <input
                     value={d.label}
                     onChange={(e) => {
@@ -1412,16 +1929,6 @@ export function SectionManager({
                     }}
                     placeholder="/pages/roller-banners"
                     className="col-span-4 h-8 px-2 rounded border border-slate-200 bg-white text-xs"
-                  />
-                  <input
-                    value={d.imageUrl || ''}
-                    onChange={(e) => {
-                      const next = [...formDepartmentButtons];
-                      next[idx] = { ...d, imageUrl: e.target.value };
-                      setFormDepartmentButtons(next);
-                    }}
-                    placeholder="Optional image URL"
-                    className="col-span-3 h-8 px-2 rounded border border-slate-200 bg-white text-xs"
                   />
                   <button
                     type="button"
@@ -1468,12 +1975,15 @@ export function SectionManager({
                     }}
                     className="col-span-2 h-8 px-1.5 rounded border border-slate-200 bg-white text-xs"
                   >
-                    <option value="truck">Truck</option>
+                    <option value="truck">Truck (Delivery)</option>
+                    <option value="factory">Factory (In-house)</option>
+                    <option value="pound">Pound (Trade pricing)</option>
+                    <option value="clock">Clock / Calendar (Turnaround)</option>
                     <option value="shield">Shield</option>
+                    <option value="check">Check</option>
+                    <option value="star">Star</option>
                     <option value="award">Award</option>
                     <option value="zap">Zap</option>
-                    <option value="clock">Clock</option>
-                    <option value="check">Check</option>
                     <option value="printer">Printer</option>
                     <option value="package">Package</option>
                   </select>
@@ -1898,8 +2408,8 @@ export function SectionManager({
 
           {formType === 'logo_strip' && (
             <div className="space-y-3 p-4 rounded-2xl bg-slate-50 border border-slate-200">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-bold text-slate-800">Client Logos</span>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-xs font-bold text-slate-800">Client Logos &amp; Marquee Settings (B4)</span>
                 <button
                   type="button"
                   onClick={() =>
@@ -1910,19 +2420,74 @@ export function SectionManager({
                   + Add Logo
                 </button>
               </div>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 p-2.5 rounded-xl bg-white border border-slate-200">
+                <div>
+                  <label className="block text-[10px] font-bold text-slate-500 mb-1">Animation Mode</label>
+                  <select
+                    value={formLogoAnimate}
+                    onChange={(e) => setFormLogoAnimate(e.target.value as 'static' | 'marquee')}
+                    className="w-full h-8 px-2 rounded border border-slate-200 text-xs font-bold"
+                  >
+                    <option value="marquee">Continuous Marquee (pause on hover)</option>
+                    <option value="static">Static Row</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-[10px] font-bold text-slate-500 mb-1">Marquee Speed (seconds)</label>
+                  <input
+                    type="number"
+                    min={10}
+                    max={120}
+                    value={formLogoSpeedSeconds}
+                    onChange={(e) => setFormLogoSpeedSeconds(Math.max(10, Number(e.target.value) || 40))}
+                    className="w-full h-8 px-2 rounded border border-slate-200 text-xs font-bold"
+                  />
+                </div>
+                <div className="flex items-end pb-1">
+                  <label className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-700 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={formLogoMonochrome}
+                      onChange={(e) => setFormLogoMonochrome(e.target.checked)}
+                    />
+                    <span>White monochrome logos</span>
+                  </label>
+                </div>
+              </div>
               {formLogoStripItems.map((l, lIdx) => (
                 <div key={lIdx} className="grid grid-cols-1 sm:grid-cols-3 gap-2 items-center">
-                  <input
-                    type="text"
-                    value={l.imageUrl}
-                    onChange={(e) =>
-                      setFormLogoStripItems((prev) =>
-                        prev.map((x, i) => (i === lIdx ? { ...x, imageUrl: e.target.value } : x))
-                      )
-                    }
-                    placeholder="Logo image URL"
-                    className="h-8 px-2 rounded border border-slate-200 bg-white text-xs"
-                  />
+                  <div className="flex gap-1">
+                    <input
+                      type="text"
+                      value={l.imageUrl}
+                      onChange={(e) =>
+                        setFormLogoStripItems((prev) =>
+                          prev.map((x, i) => (i === lIdx ? { ...x, imageUrl: e.target.value } : x))
+                        )
+                      }
+                      placeholder="Logo image URL"
+                      className="flex-1 h-8 px-2 rounded border border-slate-200 bg-white text-xs"
+                    />
+                    <label className="inline-flex items-center px-2 h-8 rounded bg-slate-900 text-white text-[10px] font-bold cursor-pointer shrink-0">
+                      Up
+                      <input
+                        type="file"
+                        accept="image/*"
+                        className="hidden"
+                        onChange={async (e) => {
+                          const f = e.target.files?.[0];
+                          if (!f) return;
+                          try {
+                            const url = await uploadSingleImageToS3(f);
+                            setFormLogoStripItems((prev) =>
+                              prev.map((x, i) => (i === lIdx ? { ...x, imageUrl: url } : x))
+                            );
+                          } catch {}
+                          e.target.value = '';
+                        }}
+                      />
+                    </label>
+                  </div>
                   <input
                     type="text"
                     value={l.alt}
@@ -1993,190 +2558,271 @@ export function SectionManager({
           {/* ======================================================== */}
           {(formType === 'tile_grid_4' ||
             formType === 'product_grid' ||
+            formType === 'feature_cards' ||
             formType === 'horizontal_scroll' ||
             formType === 'grid_8_tiles') && (
             <div className="space-y-3 pt-2 border-t border-slate-100">
-              {(formType === 'tile_grid_4' || formType === 'product_grid') && (
+              {(formType === 'tile_grid_4' || formType === 'product_grid' || formType === 'feature_cards') && (
                 <div className="flex flex-wrap items-center gap-4">
-                  {formType === 'product_grid' && (
+                  {(formType === 'product_grid' || formType === 'feature_cards') && (
                     <div className="flex items-center gap-2">
-                      <label className="text-xs font-bold text-slate-700">Columns (desktop):</label>
+                      <label className="text-xs font-bold text-slate-700">Number of Rows:</label>
                       <input
                         type="number"
                         min={2}
                         max={6}
                         value={formColumns}
-                        onChange={(e) => setFormColumns(Math.max(2, Math.min(6, Number(e.target.value) || 6)))}
+                        onChange={(e) => setFormColumns(Math.max(2, Math.min(6, Number(e.target.value) || 4)))}
                         className="w-16 h-8 px-2 rounded border border-slate-200 text-xs"
                       />
                     </div>
                   )}
-                  <div className="flex items-center gap-2">
-                    <label className="text-xs font-bold text-slate-700">Number of Rows:</label>
-                    <input
-                      type="number"
-                      min={1}
-                      max={8}
-                      value={formRows}
-                      onChange={(e) => setFormRows(Math.max(1, Number(e.target.value) || 2))}
-                      className="w-16 h-8 px-2 rounded border border-slate-200 text-xs"
-                    />
-                  </div>
+                  {formType !== 'feature_cards' && (
+                    <div className="flex items-center gap-2">
+                      <label className="text-xs font-bold text-slate-700">Number of Rows:</label>
+                      <input
+                        type="number"
+                        min={1}
+                        max={8}
+                        value={formRows}
+                        onChange={(e) => setFormRows(Math.max(1, Number(e.target.value) || 2))}
+                        className="w-16 h-8 px-2 rounded border border-slate-200 text-xs"
+                      />
+                    </div>
+                  )}
                 </div>
               )}
               <label className="block text-xs font-bold text-slate-700">
-                Products Source <span className="text-rose-500">*</span>
+                Products Source {formType === 'feature_cards' ? '(used when no manual feature cards are added above)' : <span className="text-rose-500">*</span>}
               </label>
-                <div className="flex flex-wrap gap-4">
-                  <label className="flex items-center gap-2 text-xs font-semibold text-slate-800 cursor-pointer">
-                    <input
-                      type="radio"
-                      name="sourceType"
-                      value="category"
-                      checked={formSourceType === 'category'}
-                      onChange={() => setFormSourceType('category')}
-                      className="text-blue-600"
-                    />
-                    <span>By Category</span>
-                  </label>
+              <div className="flex flex-wrap gap-4">
+                <label className="flex items-center gap-2 text-xs font-semibold text-slate-800 cursor-pointer">
+                  <input
+                    type="radio"
+                    name="sourceType"
+                    value="category"
+                    checked={formSourceType === 'category'}
+                    onChange={() => setFormSourceType('category')}
+                    className="text-blue-600"
+                  />
+                  <span>By Category</span>
+                </label>
 
-                  <label className="flex items-center gap-2 text-xs font-semibold text-slate-800 cursor-pointer">
-                    <input
-                      type="radio"
-                      name="sourceType"
-                      value="products"
-                      checked={formSourceType === 'products'}
-                      onChange={() => setFormSourceType('products')}
-                      className="text-blue-600"
-                    />
-                    <span>Pick Specific Products</span>
-                  </label>
+                    <label className="flex items-center gap-2 text-xs font-semibold text-slate-800 cursor-pointer">
+                      <input
+                        type="radio"
+                        name="sourceType"
+                        value="products"
+                        checked={formSourceType === 'products'}
+                        onChange={() => setFormSourceType('products')}
+                        className="text-blue-600"
+                      />
+                      <span>Pick Specific Products</span>
+                    </label>
 
-                  <label className="flex items-center gap-2 text-xs font-semibold text-slate-800 cursor-pointer">
-                    <input
-                      type="radio"
-                      name="sourceType"
-                      value="new_items"
-                      checked={formSourceType === 'new_items'}
-                      onChange={() => setFormSourceType('new_items')}
-                      className="text-blue-600"
-                    />
-                    <span>All &ldquo;NEW&rdquo; Items</span>
-                  </label>
-                </div>
-
-                {formSourceType === 'category' ? (
-                  <div className="space-y-2.5">
-                    <div className="flex items-center justify-between">
-                      <label className="block text-[11px] font-bold text-slate-700">
-                        Select Categories ({formCategoryNames.length} selected)
-                      </label>
-                      <div className="flex items-center gap-2">
-                        <button
-                          type="button"
-                          onClick={handleSelectAllCategories}
-                          className="text-[11px] font-bold text-[#012169] hover:underline cursor-pointer"
-                        >
-                          Select All ({categories.length})
-                        </button>
-                        <span className="text-slate-300">•</span>
-                        <button
-                          type="button"
-                          onClick={handleClearCategories}
-                          className="text-[11px] font-bold text-slate-500 hover:text-slate-800 cursor-pointer"
-                        >
-                          Clear
-                        </button>
-                      </div>
-                    </div>
-
-                    {/* Selected Categories Badge Chips */}
-                    {formCategoryNames.length > 0 && (
-                      <div className="flex flex-wrap gap-1.5 p-2 bg-slate-100/70 rounded-xl border border-slate-200">
-                        {formCategoryNames.map((catName) => (
-                          <span
-                            key={catName}
-                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-xs font-bold text-slate-800 shadow-2xs"
-                          >
-                            <span>{catName}</span>
-                            <button
-                              type="button"
-                              onClick={() => handleToggleCategory(catName)}
-                              className="p-0.5 hover:bg-slate-100 rounded text-slate-400 hover:text-rose-600 cursor-pointer"
-                            >
-                              <X weight="bold" className="h-3 w-3" />
-                            </button>
-                          </span>
-                        ))}
-                      </div>
-                    )}
-
-                    {/* Category Search Filter */}
-                    {categories.length > 5 && (
-                      <div className="relative">
-                        <MagnifyingGlass weight="bold" className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400" />
-                        <input
-                          type="text"
-                          value={categorySearch}
-                          onChange={(e) => setCategorySearch(e.target.value)}
-                          placeholder="Search categories..."
-                          className="w-full h-8 pl-8 pr-3 text-xs bg-white border border-slate-200 rounded-lg focus:outline-hidden focus:border-[#012169]"
-                        />
-                      </div>
-                    )}
-
-                    {/* Category Selection Checklist - Existing Categories Only */}
-                    <div className="max-h-56 overflow-y-auto p-2 rounded-xl border border-slate-200 bg-slate-50 space-y-1.5">
-                      {categories
-                        .filter((c) => c && c.name && (!categorySearch.trim() || c.name.toLowerCase().includes(categorySearch.toLowerCase().trim())))
-                        .map((c) => {
-                          const isChecked = formCategoryNames.includes(c.name);
-                          const prodCount = products.filter(
-                            (p) => p.category && p.category.toLowerCase().trim() === c.name.toLowerCase().trim()
-                          ).length;
-
-                          return (
-                            <label
-                              key={c.name}
-                              className={`flex items-center justify-between p-2 rounded-xl text-xs cursor-pointer transition-colors ${isChecked
-                                ? 'bg-blue-50 text-blue-900 font-bold border border-blue-200 shadow-2xs'
-                                : 'bg-white hover:bg-slate-100 text-slate-700 border border-slate-200/60'
-                                }`}
-                            >
-                              <div className="flex items-center gap-2.5 truncate">
-                                <input
-                                  type="checkbox"
-                                  checked={isChecked}
-                                  onChange={() => handleToggleCategory(c.name)}
-                                  className="rounded border-slate-300 text-blue-600 h-4 w-4 shrink-0"
-                                />
-                                {/* Category Cover Image Preview */}
-                                <div className="h-8 w-8 rounded-lg bg-slate-100 overflow-hidden shrink-0 border border-slate-200 flex items-center justify-center">
-                                  {c.imageUrl ? (
-                                    <img
-                                      src={c.imageUrl}
-                                      alt={c.name}
-                                      className="h-full w-full object-cover"
-                                    />
-                                  ) : (
-                                    <SquaresFour weight="bold" className="h-4 w-4 text-slate-400" />
-                                  )}
-                                </div>
-                                <span className="truncate">{c.name}</span>
-                              </div>
-                              <span className="text-[10px] text-slate-400 shrink-0 ml-2 font-medium">
-                                {prodCount} products
-                              </span>
-                            </label>
-                          );
-                        })}
-                    </div>
-                    <span className="text-[11px] text-slate-500 block">
-                      Selected categories with their cover images will be showcased in this section on the landing page.
-                    </span>
+                    <label className="flex items-center gap-2 text-xs font-semibold text-slate-800 cursor-pointer">
+                      <input
+                        type="radio"
+                        name="sourceType"
+                        value="new_items"
+                        checked={formSourceType === 'new_items'}
+                        onChange={() => setFormSourceType('new_items')}
+                        className="text-blue-600"
+                      />
+                      <span>All &ldquo;NEW&rdquo; Items</span>
+                    </label>
                   </div>
-                ) : (
-                  <div className="space-y-2.5">
+
+                  {formSourceType === 'category' ? (
+                    <div className="space-y-2.5">
+                      <div className="flex items-center justify-between">
+                        <label className="block text-[11px] font-bold text-slate-700">
+                          Select Categories ({formCategoryNames.length} selected)
+                        </label>
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={handleSelectAllCategories}
+                            className="text-[11px] font-bold text-[#012169] hover:underline cursor-pointer"
+                          >
+                            Select All ({categories.length})
+                          </button>
+                          <span className="text-slate-300">•</span>
+                          <button
+                            type="button"
+                            onClick={handleClearCategories}
+                            className="text-[11px] font-bold text-slate-500 hover:text-slate-800 cursor-pointer"
+                          >
+                            Clear
+                          </button>
+                        </div>
+                      </div>
+
+                      {/* Selected Categories Badge Chips */}
+                      {formCategoryNames.length > 0 && (
+                        <div className="flex flex-wrap gap-1.5 p-2 bg-slate-100/70 rounded-xl border border-slate-200">
+                          {formCategoryNames.map((catName) => (
+                            <span
+                              key={catName}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-xs font-bold text-slate-800 shadow-2xs"
+                            >
+                              <span>{catName}</span>
+                              <button
+                                type="button"
+                                onClick={() => handleToggleCategory(catName)}
+                                className="p-0.5 hover:bg-slate-100 rounded text-slate-400 hover:text-rose-600 cursor-pointer"
+                              >
+                                <X weight="bold" className="h-3 w-3" />
+                              </button>
+                            </span>
+                          ))}
+                        </div>
+                      )}
+
+                      {/* Category Search Filter */}
+                      {categories.length > 5 && (
+                        <div className="relative">
+                          <MagnifyingGlass weight="bold" className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400" />
+                          <input
+                            type="text"
+                            value={categorySearch}
+                            onChange={(e) => setCategorySearch(e.target.value)}
+                            placeholder="Search categories..."
+                            className="w-full h-8 pl-8 pr-3 text-xs bg-white border border-slate-200 rounded-lg focus:outline-hidden focus:border-[#012169]"
+                          />
+                        </div>
+                      )}
+
+                      {/* Category Selection Checklist - Existing Categories Only */}
+                      <div className="max-h-56 overflow-y-auto p-2 rounded-xl border border-slate-200 bg-slate-50 space-y-1.5">
+                        {categories
+                          .filter((c) => c && c.name && (!categorySearch.trim() || c.name.toLowerCase().includes(categorySearch.toLowerCase().trim())))
+                          .map((c) => {
+                            const isChecked = formCategoryNames.includes(c.name);
+                            const prodCount = products.filter(
+                              (p) => p.category && p.category.toLowerCase().trim() === c.name.toLowerCase().trim()
+                            ).length;
+
+                            return (
+                              <label
+                                key={c.name}
+                                className={`flex items-center justify-between p-2 rounded-xl text-xs cursor-pointer transition-colors ${isChecked
+                                  ? 'bg-blue-50 text-blue-900 font-bold border border-blue-200 shadow-2xs'
+                                  : 'bg-white hover:bg-slate-100 text-slate-700 border border-slate-200/60'
+                                  }`}
+                              >
+                                <div className="flex items-center gap-2.5 truncate">
+                                  <input
+                                    type="checkbox"
+                                    checked={isChecked}
+                                    onChange={() => handleToggleCategory(c.name)}
+                                    className="rounded border-slate-300 text-blue-600 h-4 w-4 shrink-0"
+                                  />
+                                  {/* Category Cover Image Preview */}
+                                  <div className="h-8 w-8 rounded-lg bg-slate-100 overflow-hidden shrink-0 border border-slate-200 flex items-center justify-center">
+                                    {c.imageUrl ? (
+                                      <img
+                                        src={c.imageUrl}
+                                        alt={c.name}
+                                        className="h-full w-full object-cover"
+                                      />
+                                    ) : (
+                                      <SquaresFour weight="bold" className="h-4 w-4 text-slate-400" />
+                                    )}
+                                  </div>
+                                  <span className="truncate">{c.name}</span>
+                                </div>
+                                <span className="text-[10px] text-slate-400 shrink-0 ml-2 font-medium">
+                                  {prodCount} products
+                                </span>
+                              </label>
+                            );
+                          })}
+                      </div>
+                      <span className="text-[11px] text-slate-500 block">
+                        Selected categories with their cover images will be showcased in this section on the landing page.
+                      </span>
+                    </div>
+                  ) : formSourceType === 'products' ? (
+                    <div className="space-y-2.5">
+                    {/* Ordered Selected Products List — drag or Up/Down to set exact storefront display order (B3) */}
+                    {formProductIds.length > 0 && (
+                      <div className="p-2.5 rounded-xl bg-blue-50/60 border border-blue-200 space-y-1.5">
+                        <div className="text-[11px] font-black text-blue-900">
+                          Selected Product Order ({formProductIds.length}) — drag or click arrows to reorder
+                        </div>
+                        <div className="space-y-1 max-h-40 overflow-y-auto">
+                          {formProductIds.map((pid, pIdx) => {
+                            const matchedProd = products.find(
+                              (p) => p.id === pid || p.slug === pid
+                            );
+                            return (
+                              <div
+                                key={`${pid}-${pIdx}`}
+                                draggable
+                                onDragStart={() => setDraggedProdIdx(pIdx)}
+                                onDragOver={(e) => e.preventDefault()}
+                                onDrop={() => {
+                                  if (draggedProdIdx === null || draggedProdIdx === pIdx) return;
+                                  setFormProductIds((prev) =>
+                                    moveArrayItem(prev, draggedProdIdx, pIdx)
+                                  );
+                                  setDraggedProdIdx(null);
+                                }}
+                                className="flex items-center justify-between gap-2 px-2 py-1 rounded-lg bg-white border border-blue-200 text-xs"
+                              >
+                                <div className="flex items-center gap-1.5 min-w-0">
+                                  <DotsSixVertical weight="bold" className="h-3.5 w-3.5 text-slate-400 cursor-grab shrink-0" />
+                                  <span className="text-[10px] font-mono text-slate-400 w-4">
+                                    {pIdx + 1}.
+                                  </span>
+                                  <span className="font-bold text-slate-800 truncate">
+                                    {matchedProd?.title || pid}
+                                  </span>
+                                </div>
+                                <div className="flex items-center gap-0.5 shrink-0">
+                                  <button
+                                    type="button"
+                                    disabled={pIdx === 0}
+                                    onClick={() =>
+                                      setFormProductIds((prev) =>
+                                        moveArrayItem(prev, pIdx, pIdx - 1)
+                                      )
+                                    }
+                                    className="p-0.5 rounded hover:bg-slate-100 disabled:opacity-30 cursor-pointer"
+                                    title="Move up"
+                                  >
+                                    <CaretUp weight="bold" className="h-3 w-3" />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    disabled={pIdx === formProductIds.length - 1}
+                                    onClick={() =>
+                                      setFormProductIds((prev) =>
+                                        moveArrayItem(prev, pIdx, pIdx + 1)
+                                      )
+                                    }
+                                    className="p-0.5 rounded hover:bg-slate-100 disabled:opacity-30 cursor-pointer"
+                                    title="Move down"
+                                  >
+                                    <CaretDown weight="bold" className="h-3 w-3" />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleToggleProduct(pid)}
+                                    className="p-0.5 rounded text-rose-500 hover:bg-rose-50 cursor-pointer"
+                                    title="Remove"
+                                  >
+                                    <X weight="bold" className="h-3 w-3" />
+                                  </button>
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
+
                     <div className="flex items-center justify-between">
                       <label className="block text-[11px] font-bold text-slate-700">
                         Select Products ({formProductIds.length} selected{formType === 'grid_8_tiles' ? ' — recommended 8 for 2x4' : ''})
@@ -2213,131 +2859,131 @@ export function SectionManager({
                     </div>
 
                     {/* Search and Category Filter Bar */}
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                      <div className="relative">
-                        <MagnifyingGlass weight="bold" className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400" />
-                        <input
-                          type="text"
-                          value={productSearch}
-                          onChange={(e) => setProductSearch(e.target.value)}
-                          placeholder="Search products by title..."
-                          className="w-full h-8 pl-8 pr-3 text-xs bg-white border border-slate-200 rounded-lg focus:outline-hidden focus:border-[#012169]"
-                        />
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        <div className="relative">
+                          <MagnifyingGlass weight="bold" className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400" />
+                          <input
+                            type="text"
+                            value={productSearch}
+                            onChange={(e) => setProductSearch(e.target.value)}
+                            placeholder="Search products by title..."
+                            className="w-full h-8 pl-8 pr-3 text-xs bg-white border border-slate-200 rounded-lg focus:outline-hidden focus:border-[#012169]"
+                          />
+                        </div>
+
+                        <select
+                          value={productCategoryFilter}
+                          onChange={(e) => setProductCategoryFilter(e.target.value)}
+                          className="w-full h-8 px-2 text-xs bg-white border border-slate-200 rounded-lg focus:outline-hidden focus:border-[#012169]"
+                        >
+                          <option value="All">All Categories ({products.length} products)</option>
+                          {categories.map((c) => (
+                            <option key={c.name} value={c.name}>
+                              {c.name}
+                            </option>
+                          ))}
+                        </select>
                       </div>
 
-                      <select
-                        value={productCategoryFilter}
-                        onChange={(e) => setProductCategoryFilter(e.target.value)}
-                        className="w-full h-8 px-2 text-xs bg-white border border-slate-200 rounded-lg focus:outline-hidden focus:border-[#012169]"
-                      >
-                        <option value="All">All Categories ({products.length} products)</option>
-                        {categories.map((c) => (
-                          <option key={c.name} value={c.name}>
-                            {c.name}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
+                      {/* Product Checklist */}
+                      <div className="max-h-56 overflow-y-auto p-2 rounded-xl border border-slate-200 bg-slate-50 space-y-1">
+                        {products
+                          .filter((p) => {
+                            const matchesSearch = !productSearch.trim() ||
+                              p.title.toLowerCase().includes(productSearch.toLowerCase().trim()) ||
+                              (p.slug && p.slug.toLowerCase().includes(productSearch.toLowerCase().trim()));
+                            const matchesCat = productCategoryFilter === 'All' ||
+                              (p.category && p.category.toLowerCase().trim() === productCategoryFilter.toLowerCase().trim());
+                            return matchesSearch && matchesCat;
+                          })
+                          .map((p) => {
+                            const prodKey = p.id || p.slug;
+                            const isChecked = formProductIds.includes(prodKey);
 
-                    {/* Product Checklist */}
-                    <div className="max-h-56 overflow-y-auto p-2 rounded-xl border border-slate-200 bg-slate-50 space-y-1">
-                      {products
-                        .filter((p) => {
-                          const matchesSearch = !productSearch.trim() ||
-                            p.title.toLowerCase().includes(productSearch.toLowerCase().trim()) ||
-                            (p.slug && p.slug.toLowerCase().includes(productSearch.toLowerCase().trim()));
-                          const matchesCat = productCategoryFilter === 'All' ||
-                            (p.category && p.category.toLowerCase().trim() === productCategoryFilter.toLowerCase().trim());
-                          return matchesSearch && matchesCat;
-                        })
-                        .map((p) => {
-                          const prodKey = p.id || p.slug;
-                          const isChecked = formProductIds.includes(prodKey);
-
-                          return (
-                            <label
-                              key={prodKey}
-                              className={`flex items-center justify-between p-2 rounded-lg text-xs cursor-pointer transition-colors ${isChecked
-                                ? 'bg-blue-50 text-blue-900 font-bold border border-blue-200'
-                                : 'bg-white hover:bg-slate-100 text-slate-700'
-                                }`}
-                            >
-                              <div className="flex items-center gap-2.5 truncate">
-                                <input
-                                  type="checkbox"
-                                  checked={isChecked}
-                                  onChange={() => handleToggleProduct(prodKey)}
-                                  className="rounded border-slate-300 text-blue-600 h-4 w-4"
-                                />
-                                {p.images && p.images[0] && (
-                                  <img
-                                    src={p.images[0]}
-                                    alt=""
-                                    className="h-6 w-6 rounded object-cover border border-slate-200 shrink-0"
+                            return (
+                              <label
+                                key={prodKey}
+                                className={`flex items-center justify-between p-2 rounded-lg text-xs cursor-pointer transition-colors ${isChecked
+                                  ? 'bg-blue-50 text-blue-900 font-bold border border-blue-200'
+                                  : 'bg-white hover:bg-slate-100 text-slate-700'
+                                  }`}
+                              >
+                                <div className="flex items-center gap-2.5 truncate">
+                                  <input
+                                    type="checkbox"
+                                    checked={isChecked}
+                                    onChange={() => handleToggleProduct(prodKey)}
+                                    className="rounded border-slate-300 text-blue-600 h-4 w-4"
                                   />
-                                )}
-                                <span className="truncate">{p.title}</span>
-                              </div>
-                              <span className="text-[10px] text-slate-400 shrink-0 ml-2 font-mono">
-                                £{p.price} • {p.category}
-                              </span>
-                            </label>
-                          );
-                        })}
+                                  {p.images && p.images[0] && (
+                                    <img
+                                      src={p.images[0]}
+                                      alt=""
+                                      className="h-6 w-6 rounded object-cover border border-slate-200 shrink-0"
+                                    />
+                                  )}
+                                  <span className="truncate">{p.title}</span>
+                                </div>
+                                <span className="text-[10px] text-slate-400 shrink-0 ml-2 font-mono">
+                                  £{p.price} • {p.category}
+                                </span>
+                              </label>
+                            );
+                          })}
+                      </div>
                     </div>
-                  </div>
-                )}
-              </div>
+                  ) : null}
+                </div>
             )}
 
-          {/* Position Order & Active Status */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2 border-t border-slate-100">
-            <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                Display Order Position
-              </label>
-              <input
-                type="number"
-                min={1}
-                value={formOrder}
-                onChange={(e) => setFormOrder(parseInt(e.target.value, 10) || 1)}
-                className="w-full h-11 px-3.5 rounded-xl border border-slate-200 bg-white text-sm text-slate-900 focus:outline-hidden focus:border-[#012169]"
-              />
-              <span className="text-[10px] text-slate-400 mt-1 block">
-                Lower numbers appear higher on the homepage.
-              </span>
-            </div>
+                {/* Position Order & Active Status */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2 border-t border-slate-100">
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                      Display Order Position
+                    </label>
+                    <input
+                      type="number"
+                      min={1}
+                      value={formOrder}
+                      onChange={(e) => setFormOrder(parseInt(e.target.value, 10) || 1)}
+                      className="w-full h-11 px-3.5 rounded-xl border border-slate-200 bg-white text-sm text-slate-900 focus:outline-hidden focus:border-[#012169]"
+                    />
+                    <span className="text-[10px] text-slate-400 mt-1 block">
+                      Lower numbers appear higher on the homepage.
+                    </span>
+                  </div>
 
-            <div className="flex items-center pt-6">
-              <label className="flex items-center gap-2 text-xs font-bold text-slate-800 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={formIsActive}
-                  onChange={(e) => setFormIsActive(e.target.checked)}
-                  className="h-4 w-4 rounded-md border-slate-300 text-blue-600"
-                />
-                <span>Active (Display on Homepage)</span>
-              </label>
-            </div>
-          </div>
+                  <div className="flex items-center pt-6">
+                    <label className="flex items-center gap-2 text-xs font-bold text-slate-800 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={formIsActive}
+                        onChange={(e) => setFormIsActive(e.target.checked)}
+                        className="h-4 w-4 rounded-md border-slate-300 text-blue-600"
+                      />
+                      <span>Active (Display on Homepage)</span>
+                    </label>
+                  </div>
+                </div>
 
-          <div className="flex justify-end gap-2 pt-4 border-t border-slate-100">
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => {
-                setIsAddModalOpen(false);
-                setIsEditModalOpen(false);
-              }}
-            >
-              Cancel
-            </Button>
-            <Button type="submit" variant="uk-blue" size="sm" isLoading={isSubmitting}>
-              {isEditModalOpen ? 'Save Changes' : 'Create Section'}
-            </Button>
-          </div>
-        </form>
+                <div className="flex justify-end gap-2 pt-4 border-t border-slate-100">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      setIsAddModalOpen(false);
+                      setIsEditModalOpen(false);
+                    }}
+                  >
+                    Cancel
+                  </Button>
+                  <Button type="submit" variant="uk-blue" size="sm" isLoading={isSubmitting}>
+                    {isEditModalOpen ? 'Save Changes' : 'Create Section'}
+                  </Button>
+                </div>
+              </form>
       </Modal>
     </div>
   );

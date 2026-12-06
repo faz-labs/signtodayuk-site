@@ -17,7 +17,13 @@ function isWithinDateRange(from?: string, to?: string): boolean {
   }
   if (to) {
     const end = new Date(to);
-    if (!isNaN(end.getTime()) && now > end) return false;
+    if (!isNaN(end.getTime())) {
+      // Include the entire end calendar day for YYYY-MM-DD dates
+      if (/^\d{4}-\d{2}-\d{2}$/.test(to.trim())) {
+        end.setUTCHours(23, 59, 59, 999);
+      }
+      if (now > end) return false;
+    }
   }
   return true;
 }
@@ -25,6 +31,7 @@ function isWithinDateRange(from?: string, to?: string): boolean {
 export function SeasonalSnow({ effect }: SeasonalSnowProps) {
   const [mounted, setMounted] = useState(false);
   const [disabled, setDisabled] = useState(false);
+  const [reducedMotion, setReducedMotion] = useState(false);
 
   useEffect(() => {
     setMounted(true);
@@ -33,6 +40,13 @@ export function SeasonalSnow({ effect }: SeasonalSnowProps) {
         setDisabled(true);
       }
     } catch {}
+    if (typeof window !== 'undefined' && window.matchMedia) {
+      const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
+      const sync = () => setReducedMotion(mq.matches);
+      sync();
+      mq.addEventListener?.('change', sync);
+      return () => mq.removeEventListener?.('change', sync);
+    }
   }, []);
 
   const flakes = useMemo(
@@ -47,7 +61,7 @@ export function SeasonalSnow({ effect }: SeasonalSnowProps) {
     []
   );
 
-  if (!mounted || effect?.type !== 'snow') return null;
+  if (!mounted || reducedMotion || effect?.type !== 'snow') return null;
   if (!isWithinDateRange(effect.from, effect.to)) return null;
 
   const toggleSnow = () => {

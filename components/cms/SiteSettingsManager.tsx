@@ -545,6 +545,44 @@ export function SiteSettingsManager() {
               <option value="none">Seasonal Effect: None</option>
               <option value="snow">Seasonal Effect: Winter Snow (with Turn Off button)</option>
             </select>
+            {settings.seasonalEffect?.type === 'snow' && (
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="block text-[10px] font-bold text-slate-500 mb-0.5">From (optional)</label>
+                  <input
+                    type="date"
+                    value={settings.seasonalEffect?.from ?? ''}
+                    onChange={(e) =>
+                      setSettings({
+                        ...settings,
+                        seasonalEffect: {
+                          ...(settings.seasonalEffect || { type: 'snow' }),
+                          from: e.target.value,
+                        },
+                      })
+                    }
+                    className="w-full h-8 px-2 rounded-lg border border-slate-200 bg-white text-[11px]"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[10px] font-bold text-slate-500 mb-0.5">To (optional)</label>
+                  <input
+                    type="date"
+                    value={settings.seasonalEffect?.to ?? ''}
+                    onChange={(e) =>
+                      setSettings({
+                        ...settings,
+                        seasonalEffect: {
+                          ...(settings.seasonalEffect || { type: 'snow' }),
+                          to: e.target.value,
+                        },
+                      })
+                    }
+                    className="w-full h-8 px-2 rounded-lg border border-slate-200 bg-white text-[11px]"
+                  />
+                </div>
+              </div>
+            )}
             <input
               type="text"
               value={settings.logoFooterUrl ?? ''}
@@ -1454,6 +1492,139 @@ export function SiteSettingsManager() {
           </div>
         </div>
 
+        {/* Footer Reseller Intro & Secure Payments Configuration (B5) */}
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-3 border-t border-slate-100">
+          <div className="space-y-2">
+            <label className="block text-xs font-bold text-slate-700">
+              Footer Reseller Resources Intro Paragraph
+            </label>
+            <textarea
+              rows={3}
+              value={settings.footerResellerIntro || ''}
+              onChange={(e) => setSettings({ ...settings, footerResellerIntro: e.target.value })}
+              placeholder="Short paragraph displayed above Reseller Resources links..."
+              className="w-full p-2.5 rounded-xl border border-slate-200 text-xs"
+            />
+          </div>
+
+          <div className="space-y-2">
+            <label className="block text-xs font-bold text-slate-700">
+              Footer Secure Payments Copy (shown when Payment Logos enabled)
+            </label>
+            <textarea
+              rows={2}
+              value={settings.paymentsText || ''}
+              onChange={(e) => setSettings({ ...settings, paymentsText: e.target.value })}
+              placeholder="e.g. All online card payments are processed securely via Stripe."
+              className="w-full p-2.5 rounded-xl border border-slate-200 text-xs"
+            />
+            <div className="grid grid-cols-2 gap-2">
+              <input
+                type="text"
+                value={settings.paymentsTermsUrl || ''}
+                onChange={(e) => setSettings({ ...settings, paymentsTermsUrl: e.target.value })}
+                placeholder="Stripe Terms URL (optional)"
+                className="h-8 px-2.5 rounded-lg border border-slate-200 text-[11px]"
+              />
+              <input
+                type="text"
+                value={settings.paymentsPrivacyUrl || ''}
+                onChange={(e) => setSettings({ ...settings, paymentsPrivacyUrl: e.target.value })}
+                placeholder="Stripe Privacy URL (optional)"
+                className="h-8 px-2.5 rounded-lg border border-slate-200 text-[11px]"
+              />
+            </div>
+          </div>
+        </div>
+
+        {/* Payment Logos (real image uploads — Powered by Stripe, VISA, Mastercard) */}
+        <div className="space-y-2 pt-2 border-t border-slate-100">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-black text-slate-800">
+              Footer Payment Logos (images shown under Secure Payments)
+            </span>
+            <button
+              type="button"
+              onClick={() =>
+                setSettings((prev) => ({
+                  ...prev,
+                  paymentLogos: [...(prev.paymentLogos || []), { imageUrl: '', alt: '' }],
+                }))
+              }
+              className="px-2.5 py-1 rounded bg-slate-100 text-[11px] font-bold cursor-pointer"
+            >
+              + Add Payment Logo
+            </button>
+          </div>
+          {(settings.paymentLogos || []).map((pl, idx) => (
+            <div key={idx} className="flex flex-wrap items-center gap-2 p-2 rounded-xl bg-slate-50 border border-slate-200">
+              <input
+                type="text"
+                value={pl.alt}
+                onChange={(e) =>
+                  setSettings((prev) => ({
+                    ...prev,
+                    paymentLogos: (prev.paymentLogos || []).map((item, i) =>
+                      i === idx ? { ...item, alt: e.target.value } : item
+                    ),
+                  }))
+                }
+                placeholder="Alt text (e.g. Powered by Stripe, VISA)"
+                className="w-44 h-8 px-2.5 rounded border border-slate-200 bg-white text-[11px]"
+              />
+              <input
+                type="text"
+                value={pl.imageUrl}
+                onChange={(e) =>
+                  setSettings((prev) => ({
+                    ...prev,
+                    paymentLogos: (prev.paymentLogos || []).map((item, i) =>
+                      i === idx ? { ...item, imageUrl: e.target.value } : item
+                    ),
+                  }))
+                }
+                placeholder="Logo image URL"
+                className="flex-1 min-w-[160px] h-8 px-2.5 rounded border border-slate-200 bg-white text-[11px]"
+              />
+              <label className="inline-flex items-center px-2.5 h-8 rounded bg-white border border-slate-200 text-[11px] font-bold cursor-pointer hover:bg-slate-100">
+                Upload
+                <input
+                  type="file"
+                  accept="image/*"
+                  className="hidden"
+                  onChange={async (e) => {
+                    const f = e.target.files?.[0];
+                    if (!f) return;
+                    try {
+                      const url = await uploadSingleImage(f);
+                      setSettings((prev) => ({
+                        ...prev,
+                        paymentLogos: (prev.paymentLogos || []).map((item, i) =>
+                          i === idx ? { ...item, imageUrl: url } : item
+                        ),
+                      }));
+                    } catch (err: any) {
+                      showToast('error', err.message);
+                    }
+                  }}
+                />
+              </label>
+              <button
+                type="button"
+                onClick={() =>
+                  setSettings((prev) => ({
+                    ...prev,
+                    paymentLogos: (prev.paymentLogos || []).filter((_, i) => i !== idx),
+                  }))
+                }
+                className="p-1 text-rose-600 cursor-pointer"
+              >
+                <Trash className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          ))}
+        </div>
+
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-2 border-t border-slate-100">
           {(['aboutService', 'resellerResources', 'legalLinks'] as const).map((colKey) => (
             <div key={colKey} className="space-y-2">
@@ -1467,8 +1638,48 @@ export function SiteSettingsManager() {
                   + Add
                 </button>
               </div>
-              {(settings.footerLinks?.[colKey] || []).map((link, idx) => (
-                <div key={idx} className="flex gap-1.5 items-center">
+              {(settings.footerLinks?.[colKey] || []).map((link, idx, arr) => (
+                <div key={idx} className="flex gap-1 items-center">
+                  <div className="flex flex-col">
+                    <button
+                      type="button"
+                      disabled={idx === 0}
+                      onClick={() =>
+                        setSettings((prev) => {
+                          const list = [...(prev.footerLinks?.[colKey] || [])];
+                          const [moved] = list.splice(idx, 1);
+                          list.splice(idx - 1, 0, moved);
+                          return {
+                            ...prev,
+                            footerLinks: { ...prev.footerLinks, [colKey]: list },
+                          };
+                        })
+                      }
+                      className="text-[10px] leading-none text-slate-400 hover:text-slate-700 disabled:opacity-25 cursor-pointer"
+                      title="Move up"
+                    >
+                      ▲
+                    </button>
+                    <button
+                      type="button"
+                      disabled={idx === arr.length - 1}
+                      onClick={() =>
+                        setSettings((prev) => {
+                          const list = [...(prev.footerLinks?.[colKey] || [])];
+                          const [moved] = list.splice(idx, 1);
+                          list.splice(idx + 1, 0, moved);
+                          return {
+                            ...prev,
+                            footerLinks: { ...prev.footerLinks, [colKey]: list },
+                          };
+                        })
+                      }
+                      className="text-[10px] leading-none text-slate-400 hover:text-slate-700 disabled:opacity-25 cursor-pointer"
+                      title="Move down"
+                    >
+                      ▼
+                    </button>
+                  </div>
                   <input
                     type="text"
                     value={link.label}

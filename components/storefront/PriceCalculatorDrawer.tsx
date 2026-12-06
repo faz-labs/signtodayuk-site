@@ -2,6 +2,7 @@
 
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+  MaterialFinishOption,
   MaterialFinishSection,
   PriceBreakdownLine,
 } from '@/lib/types';
@@ -12,7 +13,6 @@ import {
   ArrowLeftRight,
   Check,
   ChevronDown,
-  ChevronUp,
   Minus,
   Plus,
   Search,
@@ -42,6 +42,72 @@ interface MaterialGroup {
 }
 
 type CalcUnit = Exclude<DimensionUnit, 'paper'>;
+type EdgeSide = 'top' | 'right' | 'bottom' | 'left';
+
+function formatOptionPrice(opt: MaterialFinishOption): string {
+  if (opt.charge === 'ask') return 'Ask';
+  if (opt.charge === 'per_item' && opt.value && opt.value > 0) {
+    return `+£${opt.value.toFixed(2)}`;
+  }
+  if (opt.charge === 'per_sqm' && opt.value && opt.value > 0) {
+    return `+£${opt.value.toFixed(2)}/m²`;
+  }
+  if (opt.charge === 'per_metre_edge' && opt.value && opt.value > 0) {
+    return `+£${opt.value.toFixed(2)}/m`;
+  }
+  return '--';
+}
+
+function isWholePrintOrLaminationSection(sec: MaterialFinishSection): boolean {
+  if (sec.type === 'select') return true;
+  const t = (sec.title || '').toLowerCase();
+  return t.includes('lamination') || t.includes('whole print');
+}
+
+/**
+ * Generates perimeter dot coordinates for the live SVG diagram matching `eyeletCount`.
+ */
+function buildEyeletDots(
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  count: number
+): Array<[number, number]> {
+  if (count <= 0) return [];
+  const inset = 5;
+  const x0 = x + inset;
+  const x1 = x + w - inset;
+  const y0 = y + inset;
+  const y1 = y + h - inset;
+
+  const corners: Array<[number, number]> = [
+    [x0, y0],
+    [x1, y0],
+    [x1, y1],
+    [x0, y1],
+  ];
+  if (count <= 4) return corners.slice(0, count);
+
+  const extra = count - 4;
+  // Distribute remaining eyelets proportionally along top/bottom vs left/right
+  const totalLen = Math.max(1, w + h);
+  const horizPairs = Math.max(1, Math.round((extra / 2) * (w / totalLen)));
+  const vertPairs = Math.max(0, Math.floor((extra - horizPairs * 2) / 2));
+
+  const dots: Array<[number, number]> = [...corners];
+  for (let i = 1; i <= horizPairs; i++) {
+    const t = i / (horizPairs + 1);
+    const px = x0 + (x1 - x0) * t;
+    dots.push([px, y0], [px, y1]);
+  }
+  for (let j = 1; j <= vertPairs; j++) {
+    const t = j / (vertPairs + 1);
+    const py = y0 + (y1 - y0) * t;
+    dots.push([x0, py], [x1, py]);
+  }
+  return dots;
+}
 
 export function PriceCalculatorDrawer() {
   const { calculatorOpen, calculatorMaterialSlug, closeCalculator } = useStorefront();
@@ -65,21 +131,24 @@ export function PriceCalculatorDrawer() {
   const [finishesState, setFinishesState] = useState<Record<string, string | string[]>>({});
   const [subFieldValues, setSubFieldValues] = useState<Record<string, string | number>>({});
   const [edgesPanelOpen, setEdgesPanelOpen] = useState(false);
-  const [differentEdges, setDifferentEdges] = useState(false);
-  const [perEdgeFinishes, setPerEdgeFinishes] = useState<{
-    top: string;
-    left: string;
-    right: string;
-    bottom: string;
-  }>({ top: '', left: '', right: '', bottom: '' });
+  const [openExtraPanelId, setOpenExtraPanelId] = useState<string | null>(null);
+  const [openSidePanel, setOpenSidePanel] = useState<EdgeSide | null>(null);
 
-  // Server-calculated pricing state
+  const [differentEdges, setDifferentEdges] = useState(false);
+  const [perEdgeFinishes, setPerEdgeFinishes] = useState<Record<EdgeSide, string>>({
+    top: '',
+    right: '',
+    bottom: '',
+    left: '',
+  });
+
+  // Server-calculated pricing state (breakdown collapsed by default per B7)
   const [pricingLoading, setPricingLoading] = useState(false);
   const [priceStatus, setPriceStatus] = useState<'ok' | 'no_price' | 'ask'>('ok');
   const [unitPrice, setUnitPrice] = useState<number | null>(null);
   const [totalPrice, setTotalPrice] = useState<number | null>(null);
   const [breakdown, setBreakdown] = useState<PriceBreakdownLine[]>([]);
-  const [breakdownOpen, setBreakdownOpen] = useState(true);
+  const [breakdownOpen, setBreakdownOpen] = useState(false);
   const [limitError, setLimitError] = useState<string>('');
 
   // Inline Quote Submission inside drawer
@@ -165,11 +234,13 @@ export function PriceCalculatorDrawer() {
     setDifferentEdges(false);
     setPerEdgeFinishes({
       top: defaultPerEdgeOpt,
-      left: defaultPerEdgeOpt,
       right: defaultPerEdgeOpt,
       bottom: defaultPerEdgeOpt,
+      left: defaultPerEdgeOpt,
     });
     setEdgesPanelOpen(false);
+    setOpenExtraPanelId(null);
+    setOpenSidePanel(null);
     setQResult(null);
   }, [activeMaterial]);
 
@@ -184,7 +255,26 @@ export function PriceCalculatorDrawer() {
     activeMaterial?.eyeletSpacingMm || 1000
   );
 
-  // Determine visual preview flags (hems, eyelets, pole pockets)
+  const edgeSections = useMemo(
+    () =>
+      (activeMaterial?.finishSections || []).filter(
+        (s) => !isWholePrintOrLaminationSection(s)
+      ),
+    [activeMaterial]
+  );
+  const wholePrintSections = useMemo(
+    () =>
+      (activeMaterial?.finishSections || []).filter((s) =>
+        isWholePrintOrLaminationSection(s)
+      ),
+    [activeMaterial]
+  );
+  const perEdgeSection = useMemo(
+    () => edgeSections.find((s) => s.perEdge) || edgeSections.find((s) => s.type === 'single') || edgeSections[0] || null,
+    [edgeSections]
+  );
+
+  // Determine visual preview flags (per-edge hems/pockets + eyelets)
   const selectedOptionTitlesLower = useMemo(() => {
     if (!activeMaterial) return [];
     const titles: string[] = [];
@@ -206,11 +296,35 @@ export function PriceCalculatorDrawer() {
     return titles;
   }, [activeMaterial, finishesState, differentEdges, perEdgeFinishes]);
 
+  const materialSupportsEyelets = useMemo(
+    () =>
+      (activeMaterial?.finishSections || []).some((sec) =>
+        sec.options.some((o) => o.title.toLowerCase().includes('eyelet'))
+      ),
+    [activeMaterial]
+  );
+
   const hasEyelets = selectedOptionTitlesLower.some((t) => t.includes('eyelet'));
   const hasHems = selectedOptionTitlesLower.some((t) => t.includes('hem'));
   const hasPockets = selectedOptionTitlesLower.some((t) => t.includes('pocket'));
 
-  // Recompute price on the server via POST /api/price
+  const getSideFinishTitle = (side: EdgeSide): string => {
+    if (!perEdgeSection) return 'None';
+    const opt = perEdgeSection.options.find((o) => o.id === perEdgeFinishes[side]);
+    return opt?.title || 'None';
+  };
+
+  const sideHasHem = (side: EdgeSide): boolean => {
+    if (!differentEdges) return hasHems;
+    return getSideFinishTitle(side).toLowerCase().includes('hem');
+  };
+
+  const sideHasPocket = (side: EdgeSide): boolean => {
+    if (!differentEdges) return hasPockets && (side === 'top' || side === 'bottom');
+    return getSideFinishTitle(side).toLowerCase().includes('pocket');
+  };
+
+  // Recompute price on the server via POST /api/price (unchanged pricing logic)
   useEffect(() => {
     if (!calculatorOpen || !activeMaterial) return;
     if (widthMm <= 0 || heightMm <= 0) {
@@ -243,7 +357,9 @@ export function PriceCalculatorDrawer() {
           setUnitPrice(typeof data.unit === 'number' ? data.unit : null);
           setTotalPrice(typeof data.total === 'number' ? data.total : null);
           setBreakdown(Array.isArray(data.breakdown) ? data.breakdown : []);
-          setLimitError(data.exceedsLimit ? data.limitMessage || 'Size exceeds material limit.' : '');
+          setLimitError(
+            data.exceedsLimit ? data.limitMessage || 'Size exceeds material limit.' : ''
+          );
         }
       } catch {
         // Ignored on abort
@@ -281,20 +397,7 @@ export function PriceCalculatorDrawer() {
       .filter((g) => g.items.length > 0);
   }, [groups, matSearch]);
 
-  const edgeSections = useMemo(
-    () => (activeMaterial?.finishSections || []).filter((s) => s.type !== 'select'),
-    [activeMaterial]
-  );
-  const selectSections = useMemo(
-    () => (activeMaterial?.finishSections || []).filter((s) => s.type === 'select'),
-    [activeMaterial]
-  );
-  const perEdgeSection = useMemo(
-    () => edgeSections.find((s) => s.perEdge) || edgeSections[0] || null,
-    [edgeSections]
-  );
-
-  // Build concise summary text for the Edges button
+  // Build VB summary text for Edges control: e.g. "Hems, Eyelets (Standard spacing)"
   const edgesSummary = useMemo(() => {
     if (edgeSections.length === 0) return 'Standard';
     const parts: string[] = [];
@@ -306,13 +409,22 @@ export function PriceCalculatorDrawer() {
         if (!opt) return;
         const sfSummary = (opt.subFields || [])
           .map((sf) => subFieldValues[`${opt.id}:${sf.id}`])
-          .filter(Boolean)
+          .filter((v) => v !== undefined && String(v).trim() !== '')
           .join(', ');
         parts.push(sfSummary ? `${opt.title} (${sfSummary})` : opt.title);
       });
     });
     return parts.length > 0 ? parts.join(', ') : 'None selected';
   }, [edgeSections, finishesState, subFieldValues]);
+
+  const getSectionSummary = (sec: MaterialFinishSection): string => {
+    const sel = finishesState[sec.id];
+    const ids = Array.isArray(sel) ? sel : sel ? [sel] : [];
+    const labels = ids
+      .map((id) => sec.options.find((o) => o.id === id)?.title)
+      .filter(Boolean) as string[];
+    return labels.length > 0 ? labels.join(', ') : 'None';
+  };
 
   const swapDimensions = () => {
     setWidthStr(heightStr);
@@ -341,7 +453,7 @@ export function PriceCalculatorDrawer() {
             Dimensions: `${widthStr}${unit} × ${heightStr}${unit} (${areaSqm.toFixed(2)}m²)`,
             Quantity: String(qty),
             Finishes: differentEdges
-              ? `Top/Left/Right/Bottom custom`
+              ? `Top: ${getSideFinishTitle('top')}, Right: ${getSideFinishTitle('right')}, Bottom: ${getSideFinishTitle('bottom')}, Left: ${getSideFinishTitle('left')}`
               : edgesSummary,
           },
           calculator: {
@@ -380,6 +492,7 @@ export function PriceCalculatorDrawer() {
   const boxH = ratio >= 1 ? Math.max(44, Math.round(180 / ratio)) : 110;
   const boxX = Math.round((240 - boxW) / 2);
   const boxY = Math.round((140 - boxH) / 2);
+  const eyeletDots = hasEyelets ? buildEyeletDots(boxX, boxY, boxW, boxH, eyeletCount) : [];
 
   return (
     <div className="fixed inset-0 z-50 flex justify-end">
@@ -389,10 +502,10 @@ export function PriceCalculatorDrawer() {
         onClick={closeCalculator}
       />
 
-      {/* Right-Side Dark Drawer (345px default, wider when ↔ clicked, full screen on <900px) */}
+      {/* Right-Side Dark Drawer (360px default, widens on ↔ toggle, full screen on <900px) */}
       <aside
         className={`relative z-10 h-full bg-[var(--c-secondary)] text-white flex flex-col shadow-2xl border-l border-white/15 transition-all duration-200 ${
-          isWide ? 'w-full min-[900px]:w-[540px]' : 'w-full min-[900px]:w-[360px]'
+          isWide ? 'w-full min-[900px]:w-[540px]' : 'w-full min-[900px]:w-[365px]'
         }`}
       >
         {/* Header */}
@@ -430,80 +543,126 @@ export function PriceCalculatorDrawer() {
             </div>
           ) : (
             <>
-              {/* Live Grid-Paper Scale Preview */}
-              <div className="rounded-[4px] border border-white/10 bg-[#1a2027] p-2.5 space-y-2">
+              {/* Live Grid-Paper Scale Preview — VB light green area + dashed hems + eyelet dots */}
+              <div className="rounded-[4px] border border-white/10 bg-[#181e24] p-2.5 space-y-2">
                 <svg
                   viewBox="0 0 240 140"
                   className="w-full h-[140px] rounded-[2px]"
                   style={{
                     backgroundImage:
-                      'linear-gradient(rgba(255,255,255,0.05) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,0.05) 1px, transparent 1px)',
+                      'linear-gradient(rgba(255,255,255,0.06) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,0.06) 1px, transparent 1px)',
                     backgroundSize: '14px 14px',
                   }}
                 >
-                  {/* Scaled Banner / Sheet */}
+                  {/* Scaled Material Sheet — light green fill (B7) */}
                   <rect
                     x={boxX}
                     y={boxY}
                     width={boxW}
                     height={boxH}
-                    fill="rgba(255, 138, 20, 0.16)"
-                    stroke="#FF8A14"
-                    strokeWidth="1.6"
+                    fill="rgba(126, 200, 69, 0.28)"
+                    stroke="#7ec845"
+                    strokeWidth="1.5"
                   />
-                  {/* Hems dashed inner outline */}
-                  {hasHems && (
+
+                  {/* Pole Pocket shaded bands on active pocket edges */}
+                  {sideHasPocket('top') && (
                     <rect
-                      x={boxX + 5}
-                      y={boxY + 5}
-                      width={Math.max(4, boxW - 10)}
-                      height={Math.max(4, boxH - 10)}
-                      fill="none"
-                      stroke="rgba(255,255,255,0.5)"
-                      strokeDasharray="3 3"
+                      x={boxX}
+                      y={boxY}
+                      width={boxW}
+                      height={7}
+                      fill="rgba(255,255,255,0.22)"
+                    />
+                  )}
+                  {sideHasPocket('bottom') && (
+                    <rect
+                      x={boxX}
+                      y={boxY + boxH - 7}
+                      width={boxW}
+                      height={7}
+                      fill="rgba(255,255,255,0.22)"
+                    />
+                  )}
+                  {sideHasPocket('left') && (
+                    <rect
+                      x={boxX}
+                      y={boxY}
+                      width={7}
+                      height={boxH}
+                      fill="rgba(255,255,255,0.22)"
+                    />
+                  )}
+                  {sideHasPocket('right') && (
+                    <rect
+                      x={boxX + boxW - 7}
+                      y={boxY}
+                      width={7}
+                      height={boxH}
+                      fill="rgba(255,255,255,0.22)"
+                    />
+                  )}
+
+                  {/* Dashed Hem lines per edge */}
+                  {sideHasHem('top') && (
+                    <line
+                      x1={boxX + 4}
+                      y1={boxY + 5}
+                      x2={boxX + boxW - 4}
+                      y2={boxY + 5}
+                      stroke="rgba(255,255,255,0.75)"
+                      strokeDasharray="3 2.5"
                       strokeWidth="1"
                     />
                   )}
-                  {/* Pole Pockets shading top/bottom */}
-                  {hasPockets && (
-                    <>
-                      <rect
-                        x={boxX}
-                        y={boxY}
-                        width={boxW}
-                        height={8}
-                        fill="rgba(255,255,255,0.22)"
-                      />
-                      <rect
-                        x={boxX}
-                        y={boxY + boxH - 8}
-                        width={boxW}
-                        height={8}
-                        fill="rgba(255,255,255,0.22)"
-                      />
-                    </>
+                  {sideHasHem('bottom') && (
+                    <line
+                      x1={boxX + 4}
+                      y1={boxY + boxH - 5}
+                      x2={boxX + boxW - 4}
+                      y2={boxY + boxH - 5}
+                      stroke="rgba(255,255,255,0.75)"
+                      strokeDasharray="3 2.5"
+                      strokeWidth="1"
+                    />
                   )}
-                  {/* Eyelets corner & perimeter dots */}
-                  {hasEyelets &&
-                    [
-                      [boxX + 4, boxY + 4],
-                      [boxX + boxW / 2, boxY + 4],
-                      [boxX + boxW - 4, boxY + 4],
-                      [boxX + 4, boxY + boxH - 4],
-                      [boxX + boxW / 2, boxY + boxH - 4],
-                      [boxX + boxW - 4, boxY + boxH - 4],
-                    ].map(([cx, cy], idx) => (
-                      <circle
-                        key={idx}
-                        cx={cx}
-                        cy={cy}
-                        r="2.4"
-                        fill="#ffffff"
-                        stroke="#13171b"
-                        strokeWidth="0.8"
-                      />
-                    ))}
-                  {/* Width & Height dimension labels */}
+                  {sideHasHem('left') && (
+                    <line
+                      x1={boxX + 5}
+                      y1={boxY + 4}
+                      x2={boxX + 5}
+                      y2={boxY + boxH - 4}
+                      stroke="rgba(255,255,255,0.75)"
+                      strokeDasharray="3 2.5"
+                      strokeWidth="1"
+                    />
+                  )}
+                  {sideHasHem('right') && (
+                    <line
+                      x1={boxX + boxW - 5}
+                      y1={boxY + 4}
+                      x2={boxX + boxW - 5}
+                      y2={boxY + boxH - 4}
+                      stroke="rgba(255,255,255,0.75)"
+                      strokeDasharray="3 2.5"
+                      strokeWidth="1"
+                    />
+                  )}
+
+                  {/* Eyelet position dots matching eyeletCount */}
+                  {eyeletDots.map(([cx, cy], idx) => (
+                    <circle
+                      key={idx}
+                      cx={cx}
+                      cy={cy}
+                      r="2.4"
+                      fill="#ffffff"
+                      stroke="#13171b"
+                      strokeWidth="0.9"
+                    />
+                  ))}
+
+                  {/* Dimension labels */}
                   <text
                     x={boxX + boxW / 2}
                     y={Math.max(11, boxY - 4)}
@@ -535,9 +694,12 @@ export function PriceCalculatorDrawer() {
                       {Number(areaSqm.toFixed(2))}m²
                     </strong>
                   </span>
-                  {(hasEyelets || eyeletCount > 0) && (
+                  {(hasEyelets || materialSupportsEyelets) && (
                     <span>
-                      Eyelets <strong className="text-white">{eyeletCount}</strong>
+                      Eyelets{' '}
+                      <strong className="text-white">
+                        {hasEyelets ? eyeletCount : 0}
+                      </strong>
                     </span>
                   )}
                 </div>
@@ -604,24 +766,28 @@ export function PriceCalculatorDrawer() {
                 )}
               </div>
 
-              {/* Grouped Searchable Material Selector */}
+              {/* Searchable Grouped Material Combobox (B7) */}
               <div className="space-y-1.5 relative">
                 <label className="block text-[11px] font-semibold text-[#d1d1d1]">
                   Material
                 </label>
                 <button
                   type="button"
-                  onClick={() => setMatDropdownOpen((o) => !o)}
+                  onClick={() => {
+                    setMatDropdownOpen((o) => !o);
+                    setEdgesPanelOpen(false);
+                    setOpenExtraPanelId(null);
+                  }}
                   className="w-full px-3 py-2.5 rounded-[4px] bg-[var(--c-secondary-dark)] border border-white/15 hover:border-[var(--c-primary)] flex items-center justify-between gap-2 cursor-pointer"
                 >
                   <span className="inline-flex items-center gap-2 min-w-0">
-                    <span className="px-2 py-0.5 rounded-full bg-[var(--success)] text-white text-[11px] font-bold truncate">
+                    <span className="px-2.5 py-0.5 rounded-full bg-[var(--success)] text-white text-[11px] font-bold truncate">
                       {activeMaterial.title}
                     </span>
                   </span>
-                  <span className="flex items-center gap-1.5 text-xs font-bold text-[#e6e6e6] shrink-0">
+                  <span className="flex items-center gap-1.5 text-xs text-[#b8bdc4] shrink-0">
                     <span>£{activeMaterial.pricePerSqm.toFixed(2)} per m²</span>
-                    <ChevronDown className="h-3.5 w-3.5" />
+                    <ChevronDown className="h-3.5 w-3.5 text-[#9aa0a6]" />
                   </span>
                 </button>
 
@@ -631,6 +797,7 @@ export function PriceCalculatorDrawer() {
                       <Search className="h-3.5 w-3.5 text-[#9aa0a6]" />
                       <input
                         type="text"
+                        autoFocus
                         value={matSearch}
                         onChange={(e) => setMatSearch(e.target.value)}
                         placeholder="Search materials..."
@@ -639,7 +806,7 @@ export function PriceCalculatorDrawer() {
                     </div>
                     {filteredGroups.map((grp) => (
                       <div key={grp.group} className="space-y-0.5">
-                        <div className="px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-[var(--c-primary)]">
+                        <div className="px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-[#9aa0a6]">
                           {grp.group}
                         </div>
                         {grp.items.map((mat) => {
@@ -660,7 +827,13 @@ export function PriceCalculatorDrawer() {
                               }`}
                             >
                               <span className="truncate">{mat.title}</span>
-                              <span className="shrink-0 ml-2">£{mat.pricePerSqm.toFixed(2)}/m²</span>
+                              <span
+                                className={`shrink-0 ml-2 ${
+                                  isSelected ? 'text-[#13171b]/80' : 'text-[#9aa0a6]'
+                                }`}
+                              >
+                                £{mat.pricePerSqm.toFixed(2)}/m²
+                              </span>
                             </button>
                           );
                         })}
@@ -670,86 +843,54 @@ export function PriceCalculatorDrawer() {
                 )}
               </div>
 
-              {/* Edges / Finishes Picker & Different Edge Finishes */}
+              {/* Edges Control (single unified panel for Edge Finish radios + Extras checkboxes + sub-fields) */}
               {edgeSections.length > 0 && (
-                <div className="space-y-2.5">
-                  <div className="flex items-center justify-between">
-                    <label className="text-[11px] font-semibold text-[#d1d1d1]">
-                      Edges &amp; Finishes
-                    </label>
-                    {activeMaterial.allowPerEdgeFinish !== false && perEdgeSection && (
-                      <label className="inline-flex items-center gap-1.5 text-[11px] text-[#cccccc] cursor-pointer">
-                        <input
-                          type="checkbox"
-                          checked={differentEdges}
-                          onChange={(e) => setDifferentEdges(e.target.checked)}
-                          className="accent-[#FF8A14]"
-                        />
-                        <span>Different edge finishes</span>
-                      </label>
-                    )}
-                  </div>
+                <div className="space-y-2">
+                  <label className="block text-[11px] font-semibold text-[#d1d1d1]">
+                    Edges
+                  </label>
 
-                  {differentEdges && perEdgeSection ? (
-                    <div className="p-3 rounded-[4px] bg-[var(--c-secondary-dark)] border border-white/15 space-y-2">
-                      {(['top', 'left', 'right', 'bottom'] as const).map((side) => (
-                        <div key={side} className="flex items-center justify-between gap-2">
-                          <span className="text-xs font-semibold capitalize text-[#d1d1d1] w-16">
-                            {side}
-                          </span>
-                          <select
-                            value={perEdgeFinishes[side]}
-                            onChange={(e) =>
-                              setPerEdgeFinishes((prev) => ({ ...prev, [side]: e.target.value }))
-                            }
-                            className="flex-1 h-8 px-2 rounded-[4px] bg-[var(--c-secondary)] border border-white/15 text-xs text-white"
-                          >
-                            {perEdgeSection.options.map((opt) => (
-                              <option key={opt.id} value={opt.id}>
-                                {opt.title}
-                              </option>
-                            ))}
-                          </select>
-                        </div>
-                      ))}
-                    </div>
-                  ) : (
+                  {!differentEdges ? (
                     <>
                       <button
                         type="button"
-                        onClick={() => setEdgesPanelOpen((o) => !o)}
+                        onClick={() => {
+                          setEdgesPanelOpen((o) => !o);
+                          setMatDropdownOpen(false);
+                          setOpenExtraPanelId(null);
+                        }}
                         className="w-full px-3 py-2.5 rounded-[4px] bg-[var(--c-secondary-dark)] border border-white/15 hover:border-[var(--c-primary)] flex items-center justify-between gap-2 text-left cursor-pointer"
                       >
                         <span className="text-xs text-white truncate">{edgesSummary}</span>
-                        {edgesPanelOpen ? (
-                          <ChevronUp className="h-4 w-4 text-[#cccccc] shrink-0" />
-                        ) : (
-                          <ChevronDown className="h-4 w-4 text-[#cccccc] shrink-0" />
-                        )}
+                        <ChevronDown
+                          className={`h-4 w-4 text-[#9aa0a6] shrink-0 transition-transform ${
+                            edgesPanelOpen ? 'rotate-180' : ''
+                          }`}
+                        />
                       </button>
 
                       {edgesPanelOpen && (
-                        <div className="p-3 rounded-[4px] bg-[var(--c-secondary-dark)] border border-[var(--c-primary)]/60 space-y-3.5">
+                        <div className="p-3 rounded-[4px] bg-[var(--c-secondary-dark)] border border-white/20 shadow-xl space-y-3.5">
                           {edgeSections.map((sec) => {
                             const sel = finishesState[sec.id];
                             const selList = Array.isArray(sel) ? sel : sel ? [sel] : [];
+                            const isMulti = sec.type === 'multi';
                             return (
                               <div key={sec.id} className="space-y-1.5">
-                                <div className="text-[10px] font-bold uppercase tracking-wider text-[var(--c-primary)]">
+                                <div className="text-[10px] font-bold uppercase tracking-wider text-[#9aa0a6]">
                                   {sec.title}
                                 </div>
                                 <div className="space-y-1">
                                   {sec.options.map((opt) => {
                                     const checked = selList.includes(opt.id);
                                     const toggleOption = () => {
-                                      if (sec.type === 'multi') {
+                                      if (isMulti) {
                                         const next = checked
                                           ? selList.filter((id) => id !== opt.id)
                                           : [...selList, opt.id];
                                         setFinishesState((prev) => ({ ...prev, [sec.id]: next }));
                                       } else {
-                                        const next =
-                                          checked && !sec.required ? '' : opt.id;
+                                        const next = checked && !sec.required ? '' : opt.id;
                                         setFinishesState((prev) => ({ ...prev, [sec.id]: next }));
                                       }
                                     };
@@ -760,42 +901,50 @@ export function PriceCalculatorDrawer() {
                                           onClick={toggleOption}
                                           className={`w-full px-2.5 py-2 rounded-[4px] flex items-center justify-between gap-2 text-xs cursor-pointer transition-colors ${
                                             checked
-                                              ? 'bg-[var(--c-primary)] text-[#13171b] font-bold'
-                                              : 'bg-[var(--c-secondary)] text-[#e6e6e6] hover:bg-white/10'
+                                              ? 'bg-white/10 text-white font-semibold'
+                                              : 'bg-transparent text-[#d1d1d1] hover:bg-white/5'
                                           }`}
                                         >
                                           <span className="flex items-center gap-2 min-w-0">
-                                            <span
-                                              className={`h-3.5 w-3.5 rounded-full border flex items-center justify-center shrink-0 ${
-                                                checked
-                                                  ? 'border-[#13171b] bg-[#13171b] text-white'
-                                                  : 'border-white/40'
-                                              }`}
-                                            >
-                                              {checked && <Check className="h-2.5 w-2.5" />}
-                                            </span>
+                                            {isMulti ? (
+                                              <span
+                                                className={`h-3.5 w-3.5 rounded-[2px] border flex items-center justify-center shrink-0 ${
+                                                  checked
+                                                    ? 'border-[var(--c-primary)] bg-[var(--c-primary)] text-[#13171b]'
+                                                    : 'border-white/40'
+                                                }`}
+                                              >
+                                                {checked && <Check className="h-2.5 w-2.5 stroke-[3]" />}
+                                              </span>
+                                            ) : (
+                                              <span
+                                                className={`h-3.5 w-3.5 rounded-full border flex items-center justify-center shrink-0 ${
+                                                  checked
+                                                    ? 'border-[var(--c-primary)]'
+                                                    : 'border-white/40'
+                                                }`}
+                                              >
+                                                {checked && (
+                                                  <span className="h-2 w-2 rounded-full bg-[var(--c-primary)]" />
+                                                )}
+                                              </span>
+                                            )}
                                             <span className="truncate">{opt.title}</span>
                                           </span>
-                                          <span className="text-[11px] shrink-0 opacity-85">
-                                            {opt.charge === 'per_item' && opt.value
-                                              ? `+£${opt.value.toFixed(2)}`
-                                              : opt.charge === 'per_sqm' && opt.value
-                                              ? `+£${opt.value.toFixed(2)}/m²`
-                                              : opt.charge === 'ask'
-                                              ? 'Ask'
-                                              : ''}
+                                          <span className="text-[11px] shrink-0 text-[#9aa0a6]">
+                                            {formatOptionPrice(opt)}
                                           </span>
                                         </button>
 
-                                        {/* Inline sub-fields (e.g. Pole Pockets Diameter / Eyelets Placement) */}
+                                        {/* Inline sub-fields right under checked option */}
                                         {checked && (opt.subFields || []).length > 0 && (
-                                          <div className="pl-4 pr-1 py-1.5 space-y-2 border-l-2 border-[var(--c-primary)]/50">
+                                          <div className="ml-5 pl-3 pr-1 py-1.5 space-y-2 border-l-2 border-[var(--c-primary)]/50">
                                             {opt.subFields!.map((sf) => {
                                               const sfKey = `${opt.id}:${sf.id}`;
                                               const val = subFieldValues[sfKey] ?? sf.default ?? '';
                                               return (
                                                 <div key={sf.id}>
-                                                  <label className="block text-[10px] font-semibold text-[#cccccc] mb-0.5">
+                                                  <label className="block text-[10px] font-semibold text-[#b8bdc4] mb-0.5">
                                                     {sf.label}
                                                   </label>
                                                   {sf.type === 'select' ? (
@@ -841,69 +990,280 @@ export function PriceCalculatorDrawer() {
                             );
                           })}
 
-                          <button
-                            type="button"
-                            onClick={() => setEdgesPanelOpen(false)}
-                            className="w-full py-1.5 rounded-[4px] bg-[var(--c-primary)] text-[#13171b] text-xs font-bold cursor-pointer"
-                          >
-                            Done
-                          </button>
+                          <div className="flex justify-end pt-1 border-t border-white/10">
+                            <button
+                              type="button"
+                              onClick={() => setEdgesPanelOpen(false)}
+                              className="px-4 py-1.5 rounded-[4px] bg-[var(--c-primary)] hover:bg-[var(--c-primary-dark)] text-[#13171b] text-xs font-bold cursor-pointer"
+                            >
+                              Done
+                            </button>
+                          </div>
                         </div>
                       )}
                     </>
+                  ) : (
+                    /* Per-Edge Mode: Top, Right, Bottom, Left — each with its own VB panel */
+                    perEdgeSection && (
+                      <div className="space-y-2">
+                        {(['top', 'right', 'bottom', 'left'] as const).map((side) => {
+                          const isOpen = openSidePanel === side;
+                          const selectedId = perEdgeFinishes[side];
+                          return (
+                            <div key={side} className="space-y-1">
+                              <div className="flex items-center gap-2">
+                                <span className="text-[11px] font-semibold capitalize text-[#cccccc] w-14 shrink-0">
+                                  {side}
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() => setOpenSidePanel(isOpen ? null : side)}
+                                  className="flex-1 px-2.5 py-2 rounded-[4px] bg-[var(--c-secondary-dark)] border border-white/15 hover:border-[var(--c-primary)] flex items-center justify-between gap-2 text-left cursor-pointer"
+                                >
+                                  <span className="text-xs text-white truncate">
+                                    {getSideFinishTitle(side)}
+                                  </span>
+                                  <ChevronDown
+                                    className={`h-3.5 w-3.5 text-[#9aa0a6] shrink-0 transition-transform ${
+                                      isOpen ? 'rotate-180' : ''
+                                    }`}
+                                  />
+                                </button>
+                              </div>
+
+                              {isOpen && (
+                                <div className="ml-16 p-2.5 rounded-[4px] bg-[var(--c-secondary-dark)] border border-white/20 space-y-1.5">
+                                  <div className="text-[10px] font-bold uppercase tracking-wider text-[#9aa0a6]">
+                                    {side} edge finish
+                                  </div>
+                                  {perEdgeSection.options.map((opt) => {
+                                    const checked = selectedId === opt.id;
+                                    return (
+                                      <button
+                                        key={opt.id}
+                                        type="button"
+                                        onClick={() =>
+                                          setPerEdgeFinishes((prev) => ({
+                                            ...prev,
+                                            [side]: opt.id,
+                                          }))
+                                        }
+                                        className={`w-full px-2 py-1.5 rounded-[4px] flex items-center justify-between gap-2 text-xs cursor-pointer ${
+                                          checked
+                                            ? 'bg-white/10 text-white font-semibold'
+                                            : 'text-[#d1d1d1] hover:bg-white/5'
+                                        }`}
+                                      >
+                                        <span className="flex items-center gap-2 min-w-0">
+                                          <span
+                                            className={`h-3.5 w-3.5 rounded-full border flex items-center justify-center shrink-0 ${
+                                              checked
+                                                ? 'border-[var(--c-primary)]'
+                                                : 'border-white/40'
+                                            }`}
+                                          >
+                                            {checked && (
+                                              <span className="h-2 w-2 rounded-full bg-[var(--c-primary)]" />
+                                            )}
+                                          </span>
+                                          <span className="truncate">{opt.title}</span>
+                                        </span>
+                                        <span className="text-[11px] text-[#9aa0a6] shrink-0">
+                                          {formatOptionPrice(opt)}
+                                        </span>
+                                      </button>
+                                    );
+                                  })}
+                                  <div className="flex justify-end pt-1 border-t border-white/10">
+                                    <button
+                                      type="button"
+                                      onClick={() => setOpenSidePanel(null)}
+                                      className="px-3 py-1 rounded-[4px] bg-[var(--c-primary)] text-[#13171b] text-[11px] font-bold cursor-pointer"
+                                    >
+                                      Done
+                                    </button>
+                                  </div>
+                                </div>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )
+                  )}
+
+                  {/* "Different edge finishes" checkbox positioned UNDER Edges (B7) */}
+                  {activeMaterial.allowPerEdgeFinish && perEdgeSection && (
+                    <label className="inline-flex items-center gap-2 text-xs text-[#cccccc] hover:text-white cursor-pointer pt-0.5">
+                      <input
+                        type="checkbox"
+                        checked={differentEdges}
+                        onChange={(e) => {
+                          setDifferentEdges(e.target.checked);
+                          setEdgesPanelOpen(false);
+                          setOpenSidePanel(null);
+                        }}
+                        className="accent-[#FF8A14]"
+                      />
+                      <span>Different edge finishes</span>
+                    </label>
                   )}
                 </div>
               )}
 
-              {/* Select-type finish sections (e.g. Lamination) */}
-              {selectSections.map((sec) => (
-                <div key={sec.id} className="space-y-1">
-                  <label className="block text-[11px] font-semibold text-[#d1d1d1]">
-                    {sec.title}
-                  </label>
-                  <select
-                    value={String(finishesState[sec.id] || '')}
-                    onChange={(e) =>
-                      setFinishesState((prev) => ({ ...prev, [sec.id]: e.target.value }))
-                    }
-                    className="w-full h-9 px-2.5 rounded-[4px] bg-[var(--c-secondary-dark)] border border-white/15 text-xs text-white"
-                  >
-                    {!sec.required && <option value="">None</option>}
-                    {sec.options.map((opt) => (
-                      <option key={opt.id} value={opt.id}>
-                        {opt.title}
-                        {opt.charge === 'per_sqm' && opt.value
-                          ? ` (+£${opt.value.toFixed(2)}/m²)`
-                          : opt.charge === 'per_item' && opt.value
-                          ? ` (+£${opt.value.toFixed(2)})`
-                          : opt.charge === 'ask'
-                          ? ' (Ask for price)'
-                          : ''}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              ))}
+              {/* Lamination / Whole Print Sections — VB Panel Style (no native select) */}
+              {wholePrintSections.map((sec) => {
+                const isOpen = openExtraPanelId === sec.id;
+                const sel = finishesState[sec.id];
+                const selList = Array.isArray(sel) ? sel : sel ? [sel] : [];
+                const isMulti = sec.type === 'multi';
+                return (
+                  <div key={sec.id} className="space-y-1.5">
+                    <label className="block text-[11px] font-semibold text-[#d1d1d1]">
+                      {sec.title}
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setOpenExtraPanelId(isOpen ? null : sec.id);
+                        setEdgesPanelOpen(false);
+                        setMatDropdownOpen(false);
+                      }}
+                      className="w-full px-3 py-2.5 rounded-[4px] bg-[var(--c-secondary-dark)] border border-white/15 hover:border-[var(--c-primary)] flex items-center justify-between gap-2 text-left cursor-pointer"
+                    >
+                      <span className="text-xs text-white truncate">
+                        {getSectionSummary(sec)}
+                      </span>
+                      <ChevronDown
+                        className={`h-4 w-4 text-[#9aa0a6] shrink-0 transition-transform ${
+                          isOpen ? 'rotate-180' : ''
+                        }`}
+                      />
+                    </button>
 
-              {/* Collapsible Price Breakdown */}
+                    {isOpen && (
+                      <div className="p-3 rounded-[4px] bg-[var(--c-secondary-dark)] border border-white/20 shadow-xl space-y-2">
+                        <div className="text-[10px] font-bold uppercase tracking-wider text-[#9aa0a6]">
+                          {sec.title}
+                        </div>
+                        <div className="space-y-1">
+                          {!sec.required && !isMulti && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setFinishesState((prev) => ({ ...prev, [sec.id]: '' }))
+                              }
+                              className={`w-full px-2.5 py-2 rounded-[4px] flex items-center justify-between gap-2 text-xs cursor-pointer ${
+                                selList.length === 0
+                                  ? 'bg-white/10 text-white font-semibold'
+                                  : 'text-[#d1d1d1] hover:bg-white/5'
+                              }`}
+                            >
+                              <span className="flex items-center gap-2">
+                                <span
+                                  className={`h-3.5 w-3.5 rounded-full border flex items-center justify-center shrink-0 ${
+                                    selList.length === 0
+                                      ? 'border-[var(--c-primary)]'
+                                      : 'border-white/40'
+                                  }`}
+                                >
+                                  {selList.length === 0 && (
+                                    <span className="h-2 w-2 rounded-full bg-[var(--c-primary)]" />
+                                  )}
+                                </span>
+                                <span>None</span>
+                              </span>
+                              <span className="text-[11px] text-[#9aa0a6]">--</span>
+                            </button>
+                          )}
+
+                          {sec.options.map((opt) => {
+                            const checked = selList.includes(opt.id);
+                            return (
+                              <button
+                                key={opt.id}
+                                type="button"
+                                onClick={() => {
+                                  if (isMulti) {
+                                    const next = checked
+                                      ? selList.filter((id) => id !== opt.id)
+                                      : [...selList, opt.id];
+                                    setFinishesState((prev) => ({ ...prev, [sec.id]: next }));
+                                  } else {
+                                    setFinishesState((prev) => ({ ...prev, [sec.id]: opt.id }));
+                                  }
+                                }}
+                                className={`w-full px-2.5 py-2 rounded-[4px] flex items-center justify-between gap-2 text-xs cursor-pointer ${
+                                  checked
+                                    ? 'bg-white/10 text-white font-semibold'
+                                    : 'text-[#d1d1d1] hover:bg-white/5'
+                                }`}
+                              >
+                                <span className="flex items-center gap-2 min-w-0">
+                                  {isMulti ? (
+                                    <span
+                                      className={`h-3.5 w-3.5 rounded-[2px] border flex items-center justify-center shrink-0 ${
+                                        checked
+                                          ? 'border-[var(--c-primary)] bg-[var(--c-primary)] text-[#13171b]'
+                                          : 'border-white/40'
+                                      }`}
+                                    >
+                                      {checked && <Check className="h-2.5 w-2.5 stroke-[3]" />}
+                                    </span>
+                                  ) : (
+                                    <span
+                                      className={`h-3.5 w-3.5 rounded-full border flex items-center justify-center shrink-0 ${
+                                        checked
+                                          ? 'border-[var(--c-primary)]'
+                                          : 'border-white/40'
+                                      }`}
+                                    >
+                                      {checked && (
+                                        <span className="h-2 w-2 rounded-full bg-[var(--c-primary)]" />
+                                      )}
+                                    </span>
+                                  )}
+                                  <span className="truncate">{opt.title}</span>
+                                </span>
+                                <span className="text-[11px] text-[#9aa0a6] shrink-0">
+                                  {formatOptionPrice(opt)}
+                                </span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                        <div className="flex justify-end pt-1 border-t border-white/10">
+                          <button
+                            type="button"
+                            onClick={() => setOpenExtraPanelId(null)}
+                            className="px-4 py-1.5 rounded-[4px] bg-[var(--c-primary)] hover:bg-[var(--c-primary-dark)] text-[#13171b] text-xs font-bold cursor-pointer"
+                          >
+                            Done
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+
+              {/* Collapsible Price Breakdown (collapsed by default per B7: "▸ Price breakdown") */}
               {breakdown.length > 0 && (
-                <div className="rounded-[4px] bg-[var(--c-secondary-dark)] border border-white/10 overflow-hidden">
+                <div className="pt-1">
                   <button
                     type="button"
                     onClick={() => setBreakdownOpen((o) => !o)}
-                    className="w-full px-3 py-2 flex items-center justify-between text-xs font-semibold text-[#d1d1d1] hover:text-white cursor-pointer"
+                    className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#cccccc] hover:text-white cursor-pointer"
                   >
-                    <span>Price breakdown</span>
-                    {breakdownOpen ? (
-                      <ChevronUp className="h-3.5 w-3.5" />
-                    ) : (
-                      <ChevronDown className="h-3.5 w-3.5" />
-                    )}
+                    <span>{breakdownOpen ? '▾' : '▸'} Price breakdown</span>
                   </button>
                   {breakdownOpen && (
-                    <div className="px-3 pb-2.5 space-y-1 border-t border-white/10 pt-2 text-xs">
+                    <div className="mt-2 p-3 rounded-[4px] bg-[var(--c-secondary-dark)] border border-white/10 space-y-1.5 text-xs">
                       {breakdown.map((line, idx) => (
-                        <div key={idx} className="flex items-center justify-between gap-2 text-[#cccccc]">
+                        <div
+                          key={idx}
+                          className="flex items-center justify-between gap-2 text-[#cccccc]"
+                        >
                           <span className="truncate">{line.label}</span>
                           <span className="font-semibold text-white shrink-0">
                             {line.status === 'ask' || line.amount === null

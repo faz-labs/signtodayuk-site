@@ -15,6 +15,7 @@ import {
 import { useCallMe } from './CallMeContext';
 import { useStorefront } from './StorefrontContext';
 import { ProductTile } from './ProductTile';
+import { ProductVideoBlock } from './ProductVideoBlock';
 import {
   Calculator,
   Check,
@@ -917,6 +918,18 @@ export function ProductDetailClient({
           </section>
         );
       }
+
+      case 'video':
+        if (!sec.videos?.length && !sec.html) return null;
+        return (
+          <ProductVideoBlock
+            key={sec.id}
+            title={sec.title}
+            html={sec.html}
+            videos={sec.videos || []}
+            layout={sec.layout}
+          />
+        );
 
       case 'image':
         if (!sec.imageUrl && !sec.table?.length) return null;

@@ -9,18 +9,25 @@ const ALLOWED_EXTENSIONS: Record<string, string> = {
   jpg: 'image/jpeg',
   jpeg: 'image/jpeg',
   png: 'image/png',
+  webp: 'image/webp',
   ai: 'application/illustrator',
   eps: 'application/postscript',
   tiff: 'image/tiff',
   tif: 'image/tiff',
   svg: 'image/svg+xml',
+  mp4: 'video/mp4',
+  webm: 'video/webm',
 };
 
-const MAX_FILE_SIZE_BYTES = 50 * 1024 * 1024; // 50 MB
+const VIDEO_EXTENSIONS = new Set(['mp4', 'webm']);
+const ALLOWED_FOLDERS = new Set(['orders', 'templates', 'videos', 'posters']);
+
+const MAX_FILE_SIZE_BYTES = 50 * 1024 * 1024; // 50 MB (documents / images)
+const MAX_VIDEO_SIZE_BYTES = 200 * 1024 * 1024; // 200 MB (MP4 / WebM product videos)
 
 /**
  * POST /api/upload/presign
- * Generates an AWS S3 presigned PUT URL for CMS admin uploads up to 50MB.
+ * Generates an AWS S3 presigned PUT URL for CMS admin uploads (up to 50MB, or 200MB for MP4/WebM videos).
  * Restricted to authenticated CMS admins with strict extension + content-type mapping.
  */
 export async function POST(req: NextRequest) {
@@ -39,7 +46,7 @@ export async function POST(req: NextRequest) {
 
   try {
     const body = await req.json();
-    const { fileName, fileType, fileSize } = body;
+    const { fileName, fileType, fileSize, folder } = body;
 
     if (!fileName || typeof fileName !== 'string') {
       return NextResponse.json(
@@ -54,19 +61,23 @@ export async function POST(req: NextRequest) {
     if (!ext || !ALLOWED_EXTENSIONS[ext]) {
       return NextResponse.json(
         {
-          error: `Unsupported file type ".${ext}". Please upload a PDF, JPG, PNG, AI, EPS, TIFF, or SVG file.`,
+          error: `Unsupported file type ".${ext}". Please upload PDF, JPG, PNG, WebP, AI, EPS, TIFF, SVG, MP4, or WebM.`,
         },
         { status: 400 }
       );
     }
 
+    const isVideo = VIDEO_EXTENSIONS.has(ext);
+    const maxBytes = isVideo ? MAX_VIDEO_SIZE_BYTES : MAX_FILE_SIZE_BYTES;
     const numericSize = Number(fileSize);
     if (
       fileSize !== undefined &&
-      (!Number.isFinite(numericSize) || numericSize <= 0 || numericSize > MAX_FILE_SIZE_BYTES)
+      (!Number.isFinite(numericSize) || numericSize <= 0 || numericSize > maxBytes)
     ) {
       return NextResponse.json(
-        { error: 'File size exceeds 50 MB limit or is invalid.' },
+        {
+          error: `File size exceeds ${isVideo ? '200 MB' : '50 MB'} limit or is invalid.`,
+        },
         { status: 400 }
       );
     }
@@ -88,10 +99,17 @@ export async function POST(req: NextRequest) {
         ? canonicalType
         : canonicalType;
 
+    const requestedFolder = typeof folder === 'string' ? folder.trim().toLowerCase() : '';
+    const resolvedFolder = ALLOWED_FOLDERS.has(requestedFolder)
+      ? requestedFolder
+      : isVideo
+      ? 'videos'
+      : 'orders';
+
     const presigned = await createPresignedUploadUrl({
       fileName,
       contentType,
-      folder: 'orders',
+      folder: resolvedFolder,
     });
 
     return NextResponse.json({
@@ -99,6 +117,8 @@ export async function POST(req: NextRequest) {
       uploadUrl: presigned.uploadUrl,
       key: presigned.key,
       downloadUrl: presigned.downloadUrl,
+      publicUrl: presigned.publicUrl,
+      contentType,
       bucket: presigned.bucket,
     });
   } catch (error: any) {

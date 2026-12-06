@@ -111,7 +111,17 @@ export type ProductPageSectionType =
   | 'image'
   | 'imageCaptionRows'
   | 'finishes'
-  | 'related';
+  | 'related'
+  | 'video';
+
+export interface ProductVideoItem {
+  url: string;
+  posterUrl?: string;
+  caption?: string;
+  autoplayMuted?: boolean;
+  loop?: boolean;
+  showDownload?: boolean;
+}
 
 export interface ProductPageSection {
   id: string;
@@ -125,6 +135,8 @@ export interface ProductPageSection {
   table?: string[][];
   productIds?: string[];
   rows?: Array<{ imageUrl: string; caption: string; backgroundColour?: string }>;
+  videos?: ProductVideoItem[];
+  layout?: 'single' | 'grid';
 }
 
 export interface ProductOptionValue {
@@ -606,6 +618,11 @@ export interface SiteSettings {
     to?: string;
   };
   policyLinks?: FooterLinkItem[];
+  footerResellerIntro?: string;
+  paymentsText?: string;
+  paymentsTermsUrl?: string;
+  paymentsPrivacyUrl?: string;
+  paymentLogos?: Array<{ imageUrl: string; alt: string }>;
   bankHolidayNote?: string;
   timezone?: string;
   mapEmbedUrl?: string;
@@ -703,7 +720,26 @@ export interface HeroSlide {
   endDate?: string;
 }
 
+export interface HeroSliderItem {
+  id: string;
+  imageUrl: string;
+  thumbUrl?: string;
+  cardTitle: string;
+  eyebrow?: string;
+  heading: string;
+  body?: string;
+  button?: {
+    label: string;
+    href?: string;
+    action?: 'link' | 'calculator';
+  };
+  isActive?: boolean;
+  startDate?: string;
+  endDate?: string;
+}
+
 export type DynamicSectionType =
+  | 'hero_slider'
   | 'hero'
   | 'feature_cards'
   | 'department_buttons'
@@ -736,6 +772,7 @@ export interface DynamicSection {
   subtitle?: string;
   body?: string;
   type: DynamicSectionType;
+  band?: 'none' | 'dark' | 'darker';
   sourceType?: 'category' | 'products' | 'new_items' | 'featured' | 'custom_tiles';
   categoryName?: string;
   categoryNames?: string[];
@@ -744,12 +781,15 @@ export interface DynamicSection {
   rows?: number;
   columns?: number;
   maxTiles?: number;
+  // B1 Hero slider fields
+  heroSlides?: HeroSliderItem[];
+  autoAdvanceMs?: number;
   // B5 Hero section fields
   heroButtons?: Array<{ label: string; href: string; action?: 'link' | 'calculator'; style?: 'primary' | 'dark' | 'outline' }>;
   overlapCards?: Array<{ imageUrl: string; title: string; subtitle?: string; href: string }>;
   // B5 Feature cards & Department buttons & USP row
   featureCards?: Array<{ imageUrl?: string; title: string; subtitle?: string; description?: string; href: string; badge?: string }>;
-  departmentButtons?: Array<{ label: string; href: string; imageUrl?: string }>;
+  departmentButtons?: Array<{ label: string; href: string; navItemId?: string; imageUrl?: string }>;
   uspItems?: Array<{ icon: string; title: string; subtitle?: string; body?: string }>;
   showDivider?: boolean;
   ctaButtons?: Array<{ label: string; href: string; action?: 'link' | 'calculator' }>;
@@ -759,6 +799,9 @@ export interface DynamicSection {
   // Logo strip properties
   logoStripItems?: Array<{ imageUrl: string; alt: string; url?: string }>;
   logoCarousel?: boolean;
+  animate?: 'static' | 'marquee';
+  speedSeconds?: number;
+  monochrome?: boolean;
   // Testimonial & links properties
   testimonialButtonText?: string;
   testimonialButtonUrl?: string;

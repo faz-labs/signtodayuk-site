@@ -150,6 +150,7 @@ export async function createPresignedUploadUrl(params: {
   uploadUrl: string;
   key: string;
   downloadUrl: string;
+  publicUrl: string;
   bucket: string;
 }> {
   const config = getS3Config();
@@ -160,9 +161,13 @@ export async function createPresignedUploadUrl(params: {
   const { baseName, ext } = sanitizeS3BaseName(params.fileName);
 
   const safeFolder = (params.folder || 'UploadOrders').replace(/[^a-zA-Z0-9_/-]/g, '');
+  const isPublicCmsAsset =
+    safeFolder === 'videos' || safeFolder === 'posters' || safeFolder === 'templates';
   const key =
     safeFolder === 'orders'
       ? buildOrderS3Key(params.fileName)
+      : isPublicCmsAsset
+      ? `Sign Today/${safeFolder}/${timestamp}-${randomSuffix}-${baseName}.${ext}`
       : `${safeFolder || 'UploadOrders'}/${timestamp}-${randomSuffix}-${baseName}.${ext}`;
 
   // Presigned PUT URL for browser direct upload (valid for 15 minutes)
@@ -174,21 +179,28 @@ export async function createPresignedUploadUrl(params: {
 
   const uploadUrl = await getSignedUrl(s3, putCommand, { expiresIn: 900 });
 
-  // Presigned GET URL for downloading (valid for 30 days = 2,592,000 seconds)
+  // Permanent public CloudFront / S3 URL for public CMS media assets
+  const encodedKey = key
+    .split('/')
+    .map((segment) => encodeURIComponent(segment))
+    .join('/');
+  const publicUrl = config.cloudFrontDomain
+    ? `https://${config.cloudFrontDomain.replace(/^https?:\/\//i, '').replace(/\/+$/, '')}/${encodedKey}`
+    : `https://${config.bucketName}.s3.${config.region}.amazonaws.com/${encodedKey}`;
+
+  // Presigned GET URL for private order downloads (valid for 7 days)
   const getCommand = new GetObjectCommand({
     Bucket: config.bucketName,
     Key: key,
   });
 
-  // Note: AWS SigV4 supports expiresIn up to 7 days (604800s). For maximum compatibility,
-  // we generate a 7-day signed link, and provide a permanent internal redirect endpoint
-  // if accessed later, or CloudFront if configured.
-  const downloadUrl = await getSignedUrl(s3, getCommand, { expiresIn: 604800 });
+  const signedGetUrl = await getSignedUrl(s3, getCommand, { expiresIn: 604800 });
 
   return {
     uploadUrl,
     key,
-    downloadUrl,
+    downloadUrl: isPublicCmsAsset ? publicUrl : signedGetUrl,
+    publicUrl,
     bucket: config.bucketName,
   };
 }
