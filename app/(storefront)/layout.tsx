@@ -76,8 +76,8 @@ export default async function StorefrontLayout({
             dispatchInfo={dispatchInfo}
           />
 
-          {/* Centred 1440px content container (Part A2) */}
-          <div className="flex-1 w-full max-w-[1440px] mx-auto px-4 sm:px-6 py-5">
+          {/* Centred wide 1520px content container matching header, homepage & footer */}
+          <div className="flex-1 w-full max-w-[1520px] mx-auto px-4 sm:px-6 lg:px-8 py-5">
             <main className="w-full min-w-0">{children}</main>
           </div>
 

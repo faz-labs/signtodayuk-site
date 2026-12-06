@@ -144,7 +144,7 @@ export function Footer({ settings, latestPost }: FooterProps) {
 
   return (
     <footer className="bg-[var(--c-secondary)] text-[#cccccc] border-t border-[var(--line)] mt-12">
-      <div className="max-w-[1150px] mx-auto px-4 sm:px-6 py-10 space-y-8">
+      <div className="max-w-[1520px] mx-auto px-4 sm:px-6 lg:px-8 py-10 space-y-8">
         {/* Top Row: Logo Left + 32px Round Social Icon Buttons Right (B5) */}
         <div className="flex flex-wrap items-center justify-between gap-4 pb-6 border-b border-[var(--line)]">
           <Link href="/" className="flex items-center gap-3">

@@ -377,7 +377,7 @@ export function HeaderShell({
       {/* 1. Top Info Bar (28px, --c-secondary, 1px --line bottom border) */}
       {infoBarEnabled && dispatchInfo && (
         <div className="bg-[var(--c-secondary)] border-b border-[var(--line)] text-white">
-          <div className="max-w-[1440px] mx-auto px-4 sm:px-6 min-h-[28px] py-1 flex flex-wrap items-center justify-center sm:justify-between gap-2 text-[11px] sm:text-xs">
+          <div className="max-w-[1520px] mx-auto px-4 sm:px-6 lg:px-8 min-h-[28px] py-1 flex flex-wrap items-center justify-center sm:justify-between gap-2 text-[11px] sm:text-xs">
             <div className="flex flex-wrap items-center justify-center gap-2">
               <span className="text-[#e6e6e6] font-normal">{dispatchInfo.text}</span>
               {dispatchInfo.expressEnabled && (
@@ -401,7 +401,7 @@ export function HeaderShell({
 
       {/* 2. White Logo Bar (71px, Logo left, 43px orange-bordered Search centre, Configurable CTA right) */}
       <div className="bg-white text-[#13171b] border-b border-[#e5e5e5]">
-        <div className="max-w-[1440px] mx-auto px-4 sm:px-6 min-h-[71px] py-2 flex items-center justify-between gap-4">
+        <div className="max-w-[1520px] mx-auto px-4 sm:px-6 lg:px-8 min-h-[71px] py-2 flex items-center justify-between gap-4">
           <Link href="/" className="flex items-center gap-3 shrink-0">
             {settings.logoUrl && !isPlaceholderValue(settings.logoUrl) ? (
               <img
@@ -517,7 +517,7 @@ export function HeaderShell({
         className="sticky top-0 z-40 bg-[var(--c-secondary-dark)] border-b border-[var(--c-primary)] shadow-md"
         onMouseLeave={() => setHoveredNavId(null)}
       >
-        <div className="max-w-[1440px] mx-auto px-4 sm:px-6">
+        <div className="max-w-[1520px] mx-auto px-4 sm:px-6 lg:px-8">
           <div className="hidden min-[900px]:flex items-center justify-between text-[13px] min-h-[38px]">
             {/* Left items */}
             <div className="flex items-center flex-wrap">
@@ -548,7 +548,7 @@ export function HeaderShell({
                     {item.menuType === 'dropdown' &&
                       hoveredNavId === item.id &&
                       (item.dropdownLinks?.length || 0) > 0 && (
-                        <div className="vb-menu-enter absolute left-0 top-full min-w-[230px] bg-[var(--c-secondary)] border-t border-[var(--c-primary)] border-b-2 border-b-[var(--c-primary)] shadow-2xl z-50 rounded-b-[4px]">
+                        <div className="vb-menu-enter absolute left-0 top-full min-w-[260px] bg-[var(--c-secondary)] border-t border-[var(--c-primary)] border-b-2 border-b-[var(--c-primary)] shadow-2xl z-50 rounded-b-[4px]">
                           <ul className="divide-y divide-[var(--line)] py-1">
                             {item.dropdownLinks!.map((lnk, idx) => (
                               <li key={`${lnk.label}-${idx}`}>
@@ -638,17 +638,17 @@ export function HeaderShell({
             if (visibleCols.length === 0) return null;
             const gridColsClass =
               visibleCols.length === 1
-                ? 'grid-cols-1 max-w-sm'
+                ? 'grid-cols-1 max-w-lg'
                 : visibleCols.length === 2
-                ? 'grid-cols-2 max-w-3xl'
+                ? 'grid-cols-2 max-w-5xl'
                 : visibleCols.length === 3
                 ? 'grid-cols-3'
                 : 'grid-cols-4';
             return (
               <div className="vb-menu-enter hidden min-[900px]:block absolute left-0 right-0 top-full z-50">
-                <div className="max-w-[1440px] mx-auto px-4 sm:px-6">
-                  <div className="bg-[var(--c-secondary)] border-x border-b-2 border-x-[var(--line)] border-b-[var(--c-primary)] shadow-2xl rounded-b-[4px] px-6 py-5">
-                    <div className={`grid ${gridColsClass} gap-7`}>
+                <div className="max-w-[1520px] mx-auto px-4 sm:px-6 lg:px-8">
+                  <div className="bg-[var(--c-secondary)] border-x border-b-2 border-x-[var(--line)] border-b-[var(--c-primary)] shadow-2xl rounded-b-[4px] px-7 py-6">
+                    <div className={`grid ${gridColsClass} gap-8`}>
                       {visibleCols.map((col, colIdx) => (
                         <div key={colIdx} className="space-y-5">
                           {col.groups.map((group) => {
@@ -874,7 +874,7 @@ export function HeaderShell({
 
       {/* 6. Orange Breadcrumb Bar inside 1440px content container (hidden on Home & Category pages per A2/A5) */}
       {autoBreadcrumbs.length > 0 && (
-        <div className="max-w-[1440px] mx-auto px-4 sm:px-6 w-full">
+        <div className="max-w-[1520px] mx-auto px-4 sm:px-6 lg:px-8 w-full">
           <div className="bg-[var(--c-primary)] text-white rounded-b-[4px] px-4 py-2 text-[13px] flex flex-wrap items-center gap-2">
             {autoBreadcrumbs.map((crumb, idx) => (
               <React.Fragment key={`${crumb.label}-${idx}`}>

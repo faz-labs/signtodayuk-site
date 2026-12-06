@@ -172,7 +172,7 @@ export default async function StorefrontHomePage() {
       <div className="-mt-5">
         {/* 1. Full-bleed Hero */}
         <section className="vb-full-bleed relative min-h-[380px] sm:min-h-[450px] bg-gradient-to-r from-[#13171b] via-[#242b33] to-[#2c3540] flex items-center">
-          <div className="w-full max-w-[1150px] mx-auto px-4 sm:px-6 py-12">
+          <div className="w-full max-w-[1520px] mx-auto px-4 sm:px-6 lg:px-8 py-12">
             <div className="max-w-[560px] rounded-[4px] bg-[rgba(19,23,27,0.55)] border border-white/10 p-6 sm:p-8 space-y-4">
               <div className="vb-eyebrow">WELCOME TO</div>
               <h1 className="text-[32px] sm:text-[48px] font-bold text-white leading-[1.1]">
@@ -196,7 +196,7 @@ export default async function StorefrontHomePage() {
         {/* 2. What's New */}
         {newProducts.length > 0 && (
           <div className="vb-full-bleed py-10">
-            <SectionReveal className="max-w-[1150px] mx-auto px-4 sm:px-6 space-y-4">
+            <SectionReveal className="max-w-[1520px] mx-auto px-4 sm:px-6 lg:px-8 space-y-4">
               <div className="space-y-1">
                 <div className="vb-eyebrow">WHAT&apos;S NEW</div>
                 <h2 className="vb-section-h2">Some of our latest additions</h2>
@@ -213,7 +213,7 @@ export default async function StorefrontHomePage() {
         {/* 3. Shop by Department (darker band) */}
         {fallbackDepts.length > 0 && (
           <div className="vb-full-bleed bg-[var(--c-secondary)] py-10">
-            <SectionReveal className="max-w-[1150px] mx-auto px-4 sm:px-6 space-y-4">
+            <SectionReveal className="max-w-[1520px] mx-auto px-4 sm:px-6 lg:px-8 space-y-4">
               <div className="space-y-1">
                 <div className="vb-eyebrow">LOOK THROUGH THE RANGE</div>
                 <h2 className="vb-section-h2">Shop by department</h2>
@@ -236,7 +236,7 @@ export default async function StorefrontHomePage() {
         {/* 4. Popular Products (6-col × 2 rows) */}
         {popularGridProducts.length > 0 && (
           <div className="vb-full-bleed py-10">
-            <SectionReveal className="max-w-[1150px] mx-auto px-4 sm:px-6 space-y-4">
+            <SectionReveal className="max-w-[1520px] mx-auto px-4 sm:px-6 lg:px-8 space-y-4">
               <div className="space-y-1">
                 <div className="vb-eyebrow">LOOKING FOR INSPIRATION?</div>
                 <h2 className="vb-section-h2">Some of our popular products</h2>
@@ -253,7 +253,7 @@ export default async function StorefrontHomePage() {
         {/* 5. Trust Logos */}
         {trustLogos.length > 0 && (
           <div className="vb-full-bleed py-10">
-            <SectionReveal className="max-w-[1150px] mx-auto px-4 sm:px-6 space-y-4">
+            <SectionReveal className="max-w-[1520px] mx-auto px-4 sm:px-6 lg:px-8 space-y-4">
               <div className="space-y-1">
                 <div className="vb-eyebrow">WE&apos;VE PRINTED FOR SOME WELL-KNOWN BRANDS</div>
                 <h2 className="vb-section-h2">Trusted to print on behalf of our trade customers for...</h2>
@@ -327,7 +327,7 @@ export default async function StorefrontHomePage() {
                       'linear-gradient(90deg, rgba(19,23,27,0.88) 0%, rgba(19,23,27,0.55) 55%, rgba(19,23,27,0.22) 100%)',
                   }}
                 />
-                <div className="relative z-10 w-full max-w-[1150px] mx-auto px-4 sm:px-6 pb-8">
+                <div className="relative z-10 w-full max-w-[1520px] mx-auto px-4 sm:px-6 lg:px-8 pb-8">
                   <div className="max-w-[560px] rounded-[4px] bg-[rgba(19,23,27,0.55)] backdrop-blur-[2px] border border-white/10 p-6 sm:p-7 space-y-3.5 shadow-2xl">
                     {eyebrow && <div className="vb-eyebrow">{eyebrow}</div>}
                     {heading && (
@@ -362,7 +362,7 @@ export default async function StorefrontHomePage() {
               </div>
 
               {overlap.length > 0 && (
-                <div className="relative z-20 max-w-[1150px] mx-auto px-4 sm:px-6 -mt-[52px] grid grid-cols-2 lg:grid-cols-4 gap-4">
+                <div className="relative z-20 max-w-[1520px] mx-auto px-4 sm:px-6 lg:px-8 -mt-[52px] grid grid-cols-2 lg:grid-cols-4 gap-4">
                   {overlap.map((card, cIdx) => (
                     <Link
                       key={cIdx}
@@ -410,7 +410,7 @@ export default async function StorefrontHomePage() {
 
           return (
             <div key={key} className={`vb-full-bleed ${bandClass} py-10`}>
-              <SectionReveal className="max-w-[1150px] mx-auto px-4 sm:px-6 space-y-4">
+              <SectionReveal className="max-w-[1520px] mx-auto px-4 sm:px-6 lg:px-8 space-y-4">
                 {(eyebrow || heading) && (
                   <div className="space-y-1">
                     {eyebrow && <div className="vb-eyebrow">{eyebrow}</div>}
@@ -444,7 +444,7 @@ export default async function StorefrontHomePage() {
           if (btns.length === 0) return null;
           return (
             <div key={key} className={`vb-full-bleed ${bandClass} py-10`}>
-              <SectionReveal className="max-w-[1150px] mx-auto px-4 sm:px-6 space-y-4">
+              <SectionReveal className="max-w-[1520px] mx-auto px-4 sm:px-6 lg:px-8 space-y-4">
                 {(eyebrow || heading) && (
                   <div className="space-y-1">
                     {eyebrow && <div className="vb-eyebrow">{eyebrow}</div>}
@@ -485,7 +485,7 @@ export default async function StorefrontHomePage() {
           if (list.length === 0) return null;
           return (
             <div key={key} className={`vb-full-bleed ${bandClass} py-10`}>
-              <SectionReveal className="max-w-[1150px] mx-auto px-4 sm:px-6 space-y-4">
+              <SectionReveal className="max-w-[1520px] mx-auto px-4 sm:px-6 lg:px-8 space-y-4">
                 {(eyebrow || heading) && (
                   <div className="space-y-1">
                     {eyebrow && <div className="vb-eyebrow">{eyebrow}</div>}
@@ -513,7 +513,7 @@ export default async function StorefrontHomePage() {
                 section.showDivider ? 'border-y border-white/10' : ''
               }`}
             >
-              <SectionReveal className="max-w-[1150px] mx-auto px-4 sm:px-6 space-y-5">
+              <SectionReveal className="max-w-[1520px] mx-auto px-4 sm:px-6 lg:px-8 space-y-5">
                 {(eyebrow || section.heading) && (
                   <div className="space-y-1">
                     {eyebrow && <div className="vb-eyebrow">{eyebrow}</div>}
@@ -580,7 +580,7 @@ export default async function StorefrontHomePage() {
 
           return (
             <div key={key} className={`vb-full-bleed ${bandClass} py-10`}>
-              <SectionReveal className="max-w-[1150px] mx-auto px-4 sm:px-6 space-y-5">
+              <SectionReveal className="max-w-[1520px] mx-auto px-4 sm:px-6 lg:px-8 space-y-5">
                 {(eyebrow || heading) && (
                   <div className="space-y-1">
                     {eyebrow && <div className="vb-eyebrow">{eyebrow}</div>}
@@ -630,7 +630,7 @@ export default async function StorefrontHomePage() {
                   : 'vb-torn-band'
               } py-10 px-6 text-center my-4`}
             >
-              <div className="max-w-[1150px] mx-auto space-y-3">
+              <div className="max-w-[1520px] mx-auto space-y-3">
                 {eyebrow && (
                   <div className="text-[11px] font-bold uppercase tracking-[3px] text-[#13171b]/80">
                     {eyebrow}

@@ -120,8 +120,8 @@ export function HeroSlider({ slides, autoAdvanceMs = 7000 }: HeroSliderProps) {
         })}
 
         {/* Semi-transparent dark text panel inside 1150px centered container */}
-        <div className="relative z-10 h-full max-w-[1150px] mx-auto px-4 sm:px-6 flex items-center pb-10 sm:pb-12">
-          <div className="max-w-[560px] rounded-[4px] bg-[rgba(19,23,27,0.55)] backdrop-blur-[2px] p-5 sm:p-7 border border-white/10 space-y-3 shadow-2xl">
+        <div className="relative z-10 h-full max-w-[1520px] mx-auto px-4 sm:px-6 lg:px-8 flex items-center pb-10 sm:pb-12">
+          <div className="max-w-[600px] rounded-[4px] bg-[rgba(19,23,27,0.55)] backdrop-blur-[2px] p-5 sm:p-7 border border-white/10 space-y-3 shadow-2xl">
             {activeSlide.eyebrow && (
               <div className="vb-eyebrow">{activeSlide.eyebrow}</div>
             )}
@@ -159,7 +159,7 @@ export function HeroSlider({ slides, autoAdvanceMs = 7000 }: HeroSliderProps) {
 
       {/* Selector Strip overlapping bottom of hero by ~50% (Desktop: up to 4 cards ~265x105px) */}
       {selectorSlides.length > 1 && (
-        <div className="relative z-20 max-w-[1150px] mx-auto px-4 sm:px-6 -mt-[42px] sm:-mt-[52px]">
+        <div className="relative z-20 max-w-[1520px] mx-auto px-4 sm:px-6 lg:px-8 -mt-[42px] sm:-mt-[52px]">
           {/* Desktop 4-card strip */}
           <div
             className={`hidden sm:grid gap-4 ${
