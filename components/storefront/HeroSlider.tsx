@@ -3,6 +3,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { HeroSliderItem } from '@/lib/types';
+import { toCdnUrl } from '@/lib/cdn';
 import { useStorefront } from './StorefrontContext';
 
 interface HeroSliderProps {
@@ -65,7 +66,7 @@ export function HeroSlider({ slides, autoAdvanceMs = 7000 }: HeroSliderProps) {
     const nextSlide = visibleSlides[(safeIdx + 1) % visibleSlides.length];
     if (nextSlide?.imageUrl) {
       const img = new window.Image();
-      img.src = nextSlide.imageUrl;
+      img.src = toCdnUrl(nextSlide.imageUrl);
     }
   }, [safeIdx, visibleSlides]);
 
@@ -97,7 +98,7 @@ export function HeroSlider({ slides, autoAdvanceMs = 7000 }: HeroSliderProps) {
             >
               {slide.imageUrl ? (
                 <img
-                  src={slide.imageUrl}
+                  src={toCdnUrl(slide.imageUrl)}
                   alt={slide.heading}
                   fetchPriority={isFirst ? 'high' : 'auto'}
                   loading={isFirst ? 'eager' : 'lazy'}
@@ -172,7 +173,7 @@ export function HeroSlider({ slides, autoAdvanceMs = 7000 }: HeroSliderProps) {
           >
             {selectorSlides.map((slide, idx) => {
               const isSelected = idx === safeIdx;
-              const thumb = slide.thumbUrl || slide.imageUrl;
+              const thumb = toCdnUrl(slide.thumbUrl || slide.imageUrl);
               return (
                 <button
                   key={slide.id || idx}
@@ -190,6 +191,7 @@ export function HeroSlider({ slides, autoAdvanceMs = 7000 }: HeroSliderProps) {
                       src={thumb}
                       alt={slide.cardTitle || slide.heading}
                       loading="eager"
+                      decoding="async"
                       className={`h-full w-full object-cover ${
                         reducedMotion
                           ? ''

@@ -82,6 +82,7 @@ export async function uploadBufferToS3(params: {
     Key: s3Key,
     Body: params.buffer,
     ContentType: params.contentType || 'image/jpeg',
+    CacheControl: 'public, max-age=31536000, immutable',
   });
 
   await s3.send(command);

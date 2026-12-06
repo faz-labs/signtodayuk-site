@@ -2,6 +2,7 @@ import React from 'react';
 import Link from 'next/link';
 import { Product } from '@/lib/types';
 import { formatCardPriceLabel } from '@/lib/pricing';
+import { toCdnUrl } from '@/lib/cdn';
 
 interface ProductTileProps {
   product?: Product;
@@ -11,6 +12,7 @@ interface ProductTileProps {
   hrefOverride?: string;
   badgeNewOverride?: boolean;
   priceLabelOverride?: string;
+  priority?: boolean;
 }
 
 export function ProductTile({
@@ -21,18 +23,20 @@ export function ProductTile({
   hrefOverride,
   badgeNewOverride,
   priceLabelOverride,
+  priority = false,
 }: ProductTileProps) {
   const href =
     hrefOverride ||
     `/product/${encodeURIComponent(product?.slug || product?.id || '')}`;
 
   const title = (titleOverride || product?.title || 'Product').trim();
-  const imageUrl =
+  const imageUrl = toCdnUrl(
     imageOverride ||
-    product?.card?.imageUrl ||
-    product?.tileImageUrl ||
-    product?.imageUrl ||
-    '';
+      product?.card?.imageUrl ||
+      product?.tileImageUrl ||
+      product?.imageUrl ||
+      ''
+  );
 
   const rawDescription = (
     descriptionOverride ||
@@ -66,6 +70,9 @@ export function ProductTile({
           <img
             src={imageUrl}
             alt={title}
+            loading={priority ? 'eager' : 'lazy'}
+            fetchPriority={priority ? 'high' : 'auto'}
+            decoding="async"
             className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.04]"
           />
         ) : (

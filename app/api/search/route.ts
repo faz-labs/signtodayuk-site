@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getSearchIndexServer, getProducts } from '@/lib/db.server';
+import { toCdnUrl } from '@/lib/cdn';
 import { formatCardPriceLabel } from '@/lib/pricing';
 import { SearchIndexEntry } from '@/lib/types';
 
@@ -52,9 +53,19 @@ export async function GET(request: NextRequest) {
       .filter((x): x is { entry: SearchIndexEntry; score: number } => Boolean(x))
       .sort((a, b) => b.score - a.score || a.entry.title.localeCompare(b.entry.title))
       .slice(0, 12)
-      .map((x) => x.entry);
+      .map((x) => ({
+        ...x.entry,
+        imageUrl: toCdnUrl(x.entry.imageUrl),
+      }));
 
-    return NextResponse.json({ results: scored });
+    return NextResponse.json(
+      { results: scored },
+      {
+        headers: {
+          'Cache-Control': 'public, s-maxage=60, stale-while-revalidate=300',
+        },
+      }
+    );
   } catch (err: any) {
     return NextResponse.json(
       { results: [], error: err?.message || 'Search failed' },

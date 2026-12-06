@@ -1,6 +1,7 @@
 import React from 'react';
 import Link from 'next/link';
 import { BlogPost, SiteSettings } from '@/lib/types';
+import { toCdnUrl } from '@/lib/cdn';
 import { isPlaceholderValue, sanitizePhoneForHref } from '@/lib/siteSettings';
 import { isStoreOpenLondon } from '@/lib/turnaround';
 
@@ -60,12 +61,13 @@ export function Footer({ settings, latestPost }: FooterProps) {
   const phoneHref = sanitizePhoneForHref(settings.phone);
   const salesEmail = !isPlaceholderValue(settings.emails?.sales) ? settings.emails.sales : '';
   const addressDisplay = !isPlaceholderValue(settings.address) ? settings.address : '';
-  const footerLogo =
+  const footerLogo = toCdnUrl(
     (settings.logoFooterUrl && !isPlaceholderValue(settings.logoFooterUrl)
       ? settings.logoFooterUrl
       : settings.logoUrl && !isPlaceholderValue(settings.logoUrl)
       ? settings.logoUrl
-      : '') || '';
+      : '') || ''
+  );
 
   const aboutLinks = (settings.footerLinks?.aboutService || []).filter(
     (l) => l && l.label?.trim() && l.href?.trim()
@@ -152,6 +154,8 @@ export function Footer({ settings, latestPost }: FooterProps) {
               <img
                 src={footerLogo}
                 alt={settings.businessName || 'Sign Today'}
+                loading="lazy"
+                decoding="async"
                 className="h-10 w-auto object-contain"
               />
             ) : (
@@ -321,8 +325,10 @@ export function Footer({ settings, latestPost }: FooterProps) {
                       {paymentLogos.map((logo, idx) => (
                         <img
                           key={idx}
-                          src={logo.imageUrl}
+                          src={toCdnUrl(logo.imageUrl)}
                           alt={logo.alt || 'Payment method'}
+                          loading="lazy"
+                          decoding="async"
                           className="h-7 w-auto object-contain"
                         />
                       ))}

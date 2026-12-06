@@ -461,4 +461,53 @@ describe('Turnaround & Opening Hours (Europe/London, DST & Bank Holidays)', () =
     const profits = [59, 69, 79].map((sell) => sell - tradeCost);
     assert.deepEqual(profits, [24, 34, 44]);
   });
+
+  test('12. AWS CloudFront CDN URL rewriting and slim RSC product card summary', async () => {
+    const { toCdnUrl, toProductCardSummary } = await import('@/lib/cdn');
+
+    // Rewrites virtual-hosted & path-style direct S3 URLs to CloudFront edge CDN
+    assert.equal(
+      toCdnUrl(
+        'https://signtoday-bucket.s3.eu-west-2.amazonaws.com/Sign%20Today/hero.webp',
+        'd12345abcdef.cloudfront.net'
+      ),
+      'https://d12345abcdef.cloudfront.net/Sign%20Today/hero.webp'
+    );
+    assert.equal(
+      toCdnUrl(
+        'https://s3.eu-west-2.amazonaws.com/signtoday-bucket/Sign%20Today/video.mp4',
+        'https://d12345abcdef.cloudfront.net/'
+      ),
+      'https://d12345abcdef.cloudfront.net/Sign%20Today/video.mp4'
+    );
+    // Preserves already-CDN URLs and non-S3 external URLs untouched
+    assert.equal(
+      toCdnUrl('https://d12345abcdef.cloudfront.net/Sign%20Today/a.webp', 'd12345abcdef.cloudfront.net'),
+      'https://d12345abcdef.cloudfront.net/Sign%20Today/a.webp'
+    );
+    assert.equal(
+      toCdnUrl('https://example.com/image.png', 'd12345abcdef.cloudfront.net'),
+      'https://example.com/image.png'
+    );
+
+    // Slim summary drops heavy fields (sections, gallery, finishes, artworkTemplates) to save Vercel transfer
+    const slim = toProductCardSummary({
+      id: 'p1',
+      slug: 'raptor',
+      title: 'Raptor Roller Banner',
+      category: 'Roller Banners',
+      price: 35,
+      description: 'Trade roller banner',
+      imageUrl: 'https://signtoday-bucket.s3.eu-west-2.amazonaws.com/raptor.webp',
+      isSameDayAvailable: false,
+      createdAt: 1,
+      updatedAt: 1,
+      variants: [{ id: 'v1', name: '850mm', priceGbp: 35, isActive: true }],
+      sections: [{ id: 's1', type: 'richText', html: '<p>Huge HTML</p>', isVisible: true }],
+      gallery: [{ url: 'https://example.com/1.webp' }],
+    } as any);
+    assert.equal(slim.sections, undefined);
+    assert.equal(slim.gallery, undefined);
+    assert.equal(slim.fromPrice, 35);
+  });
 });

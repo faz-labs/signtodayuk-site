@@ -5,6 +5,7 @@ import './globals.css';
 import { ScrollToTop } from '@/components/providers/ScrollToTop';
 import { TrackClicks } from '@/components/providers/TrackClicks';
 import { getSiteSettingsServer } from '@/lib/db.server';
+import { getCloudFrontOrigin, toCdnUrl } from '@/lib/cdn';
 import { isPlaceholderValue, normalizeSiteUrl } from '@/lib/siteSettings';
 import {
   getGlobalOrganizationSchema,
@@ -41,7 +42,7 @@ export async function generateMetadata(): Promise<Metadata> {
     },
     description,
     ...(settings?.faviconUrl && !isPlaceholderValue(settings.faviconUrl)
-      ? { icons: { icon: settings.faviconUrl } }
+      ? { icons: { icon: toCdnUrl(settings.faviconUrl) } }
       : {}),
     openGraph: {
       title,
@@ -75,8 +76,18 @@ export default async function RootLayout({
     ],
   };
 
+  const cdnOrigin = getCloudFrontOrigin();
+
   return (
     <html lang="en-GB" className={`${openSans.variable} ${openSans.className}`}>
+      <head>
+        {cdnOrigin && (
+          <>
+            <link rel="preconnect" href={cdnOrigin} crossOrigin="anonymous" />
+            <link rel="dns-prefetch" href={cdnOrigin} />
+          </>
+        )}
+      </head>
       <body className={`${openSans.className} min-h-screen font-sans antialiased selection:bg-[var(--c-primary)] selection:text-white`}>
         <script
           type="application/ld+json"

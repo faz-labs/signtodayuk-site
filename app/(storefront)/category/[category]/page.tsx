@@ -2,6 +2,7 @@ import React from 'react';
 import type { Metadata } from 'next';
 import { getCategories, getProducts } from '@/lib/db';
 import { slugify } from '@/lib/utils';
+import { toProductCardSummary } from '@/lib/cdn';
 import { CategoryClient } from '@/components/storefront/CategoryClient';
 
 export const revalidate = 60;
@@ -49,12 +50,14 @@ export default async function CategoryPage({
     : null;
 
   const displayName = matchedCat?.name || decoded;
-  const filteredProducts = allProducts.filter(
-    (p) =>
-      p.category.toLowerCase() === displayName.toLowerCase() ||
-      p.category.toLowerCase() === decoded.toLowerCase() ||
-      slugify(p.category) === slugify(decoded)
-  );
+  const filteredProducts = allProducts
+    .filter(
+      (p) =>
+        p.category.toLowerCase() === displayName.toLowerCase() ||
+        p.category.toLowerCase() === decoded.toLowerCase() ||
+        slugify(p.category) === slugify(decoded)
+    )
+    .map(toProductCardSummary);
 
   return (
     <CategoryClient

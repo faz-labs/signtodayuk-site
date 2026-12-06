@@ -6,6 +6,7 @@ import {
   getProducts,
 } from '@/lib/db';
 import { getNavigationServer, getSiteSettingsServer } from '@/lib/db.server';
+import { toCdnUrl } from '@/lib/cdn';
 import { slugify } from '@/lib/utils';
 import { DynamicSection, Product } from '@/lib/types';
 import { ProductTile } from '@/components/storefront/ProductTile';
@@ -262,8 +263,10 @@ export default async function StorefrontHomePage() {
                 {trustLogos.map((logo, idx) => (
                   <img
                     key={logo.id || idx}
-                    src={logo.imageUrl}
+                    src={toCdnUrl(logo.imageUrl)}
                     alt={logo.name}
+                    loading="lazy"
+                    decoding="async"
                     className="h-9 w-auto object-contain brightness-0 invert opacity-85 hover:opacity-100 transition-opacity"
                   />
                 ))}
@@ -313,10 +316,11 @@ export default async function StorefrontHomePage() {
               <div className="relative min-h-[380px] sm:h-[450px] w-full overflow-hidden flex items-center bg-[#13171b]">
                 {section.imageUrl && (
                   <img
-                    src={section.imageUrl}
+                    src={toCdnUrl(section.imageUrl)}
                     alt={heading || 'Hero banner'}
                     fetchPriority={idx === 0 ? 'high' : 'auto'}
                     loading={idx === 0 ? 'eager' : 'lazy'}
+                    decoding="async"
                     className="absolute inset-0 h-full w-full object-cover object-center"
                   />
                 )}
@@ -371,8 +375,10 @@ export default async function StorefrontHomePage() {
                     >
                       {card.imageUrl && (
                         <img
-                          src={card.imageUrl}
+                          src={toCdnUrl(card.imageUrl)}
                           alt={card.title}
+                          loading="eager"
+                          decoding="async"
                           className="h-full w-full object-cover group-hover:scale-[1.03] transition-transform duration-300"
                         />
                       )}
@@ -567,14 +573,26 @@ export default async function StorefrontHomePage() {
                 rel="noopener noreferrer"
                 className="shrink-0 px-6 flex items-center justify-center"
               >
-                <img src={logo.imageUrl} alt={logo.alt} className={imgClass} />
+                <img
+                  src={toCdnUrl(logo.imageUrl)}
+                  alt={logo.alt}
+                  loading="lazy"
+                  decoding="async"
+                  className={imgClass}
+                />
               </a>
             ) : (
               <div
                 key={`${keyPrefix}-${lIdx}`}
                 className="shrink-0 px-6 flex items-center justify-center"
               >
-                <img src={logo.imageUrl} alt={logo.alt} className={imgClass} />
+                <img
+                  src={toCdnUrl(logo.imageUrl)}
+                  alt={logo.alt}
+                  loading="lazy"
+                  decoding="async"
+                  className={imgClass}
+                />
               </div>
             );
 

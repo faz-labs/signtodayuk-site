@@ -12,6 +12,7 @@ import {
   calculateHardwareProductPrice,
   normalizeMaterialFinishSections,
 } from '@/lib/pricing';
+import { toCdnUrl } from '@/lib/cdn';
 import { useCallMe } from './CallMeContext';
 import { useStorefront } from './StorefrontContext';
 import { ProductTile } from './ProductTile';
@@ -507,8 +508,11 @@ export function ProductDetailClient({
       <div className="w-full max-w-[566px] mx-auto flex items-center justify-center min-h-[300px]">
         {activeGallery?.url ? (
           <img
-            src={activeGallery.url}
+            src={toCdnUrl(activeGallery.url)}
             alt={activeGallery.caption || product.title}
+            fetchPriority="high"
+            loading="eager"
+            decoding="async"
             className="w-full max-h-[520px] object-contain"
           />
         ) : (
@@ -533,8 +537,10 @@ export function ProductDetailClient({
               }`}
             >
               <img
-                src={item.url}
+                src={toCdnUrl(item.url)}
                 alt={item.caption || `${product.title} view ${idx + 1}`}
+                loading="lazy"
+                decoding="async"
                 className="h-full w-full object-cover"
               />
             </button>
@@ -938,8 +944,10 @@ export function ProductDetailClient({
             {sec.title && <h2 className="vb-heading-rule">{sec.title}</h2>}
             {sec.imageUrl && (
               <img
-                src={sec.imageUrl}
+                src={toCdnUrl(sec.imageUrl)}
                 alt={sec.title || 'Dimensions diagram'}
+                loading="lazy"
+                decoding="async"
                 className="w-full object-contain rounded-[4px]"
               />
             )}
@@ -993,8 +1001,10 @@ export function ProductDetailClient({
                     <div className="sm:col-span-5">
                       {row.imageUrl && (
                         <img
-                          src={row.imageUrl}
+                          src={toCdnUrl(row.imageUrl)}
                           alt={row.caption || `Option ${idx + 1}`}
+                          loading="lazy"
+                          decoding="async"
                           className="w-full h-36 object-contain"
                         />
                       )}
@@ -1101,8 +1111,10 @@ export function ProductDetailClient({
               <>
                 <h1 className="sr-only">{product.title}</h1>
                 <img
-                  src={heroWordmarkUrl}
+                  src={toCdnUrl(heroWordmarkUrl)}
                   alt={product.title}
+                  loading="eager"
+                  decoding="async"
                   className="max-w-full sm:max-w-[500px] max-h-20 w-auto object-contain mx-auto"
                 />
               </>

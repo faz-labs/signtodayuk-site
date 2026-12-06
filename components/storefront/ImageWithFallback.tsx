@@ -4,6 +4,7 @@ import React, { useState } from 'react';
 import NextImage, { ImageProps as NextImageProps } from 'next/image';
 import { ImageSquare } from '@phosphor-icons/react';
 import { cn } from '@/lib/utils';
+import { toCdnUrl } from '@/lib/cdn';
 
 interface ImageWithFallbackProps extends Omit<NextImageProps, 'src'> {
   src?: string | null;
@@ -21,8 +22,9 @@ export function ImageWithFallback({
   const [error, setError] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
 
-  // Validate src string
-  const validSrc = src && typeof src === 'string' && src.trim().length > 0;
+  // Rewrite direct S3 URLs to CloudFront CDN and validate src string
+  const resolvedSrc = toCdnUrl(src);
+  const validSrc = resolvedSrc.length > 0;
 
   if (error || !validSrc) {
     return (
@@ -53,10 +55,11 @@ export function ImageWithFallback({
         </div>
       )}
       <NextImage
-        src={src}
+        src={resolvedSrc}
         alt={alt || 'Product Image'}
         fill={fill ?? true}
         unoptimized={true}
+        decoding="async"
         sizes="(max-width: 768px) 100vw, (max-width: 1200px) 50vw, 33vw"
         onLoad={() => setIsLoading(false)}
         onError={() => {

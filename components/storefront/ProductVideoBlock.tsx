@@ -2,6 +2,7 @@
 
 import React, { useEffect, useRef } from 'react';
 import { ProductVideoItem } from '@/lib/types';
+import { toCdnUrl } from '@/lib/cdn';
 import { Download } from 'lucide-react';
 
 interface ProductVideoBlockProps {
@@ -47,7 +48,9 @@ function getEmbedUrl(rawUrl: string): string | null {
 
 function InViewVideoPlayer({ video }: { video: ProductVideoItem }) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
-  const embedUrl = getEmbedUrl(video.url);
+  const resolvedVideoUrl = toCdnUrl(video.url);
+  const resolvedPosterUrl = toCdnUrl(video.posterUrl);
+  const embedUrl = getEmbedUrl(resolvedVideoUrl);
 
   useEffect(() => {
     if (!video.autoplayMuted || embedUrl) return;
@@ -89,8 +92,8 @@ function InViewVideoPlayer({ video }: { video: ProductVideoItem }) {
       ) : (
         <video
           ref={videoRef}
-          src={video.url}
-          poster={video.posterUrl || undefined}
+          src={resolvedVideoUrl}
+          poster={resolvedPosterUrl || undefined}
           controls={!video.autoplayMuted}
           muted={Boolean(video.autoplayMuted)}
           loop={Boolean(video.loop ?? video.autoplayMuted)}
@@ -105,9 +108,9 @@ function InViewVideoPlayer({ video }: { video: ProductVideoItem }) {
           {video.caption && (
             <p className="text-[12px] text-[#cccccc] leading-snug">{video.caption}</p>
           )}
-          {video.showDownload && !embedUrl && video.url && (
+          {video.showDownload && !embedUrl && resolvedVideoUrl && (
             <a
-              href={video.url}
+              href={resolvedVideoUrl}
               download
               target="_blank"
               rel="noopener noreferrer"

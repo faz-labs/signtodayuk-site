@@ -6,6 +6,7 @@ import {
   getSiteSettingsServer,
 } from '@/lib/db.server';
 import { formatInfoBarDispatch } from '@/lib/turnaround';
+import { toProductCardSummary } from '@/lib/cdn';
 import { CallMeProvider } from '@/components/storefront/CallMeContext';
 import { StorefrontProvider } from '@/components/storefront/StorefrontContext';
 import { HeaderShell } from '@/components/storefront/HeaderShell';
@@ -54,6 +55,9 @@ export default async function StorefrontLayout({
     ? resolvedSettings.accentColour.trim()
     : undefined;
 
+  // Slim product projection for header mega-menu auto-fill so every page response stays tiny on Vercel
+  const headerProducts = (products || []).map(toProductCardSummary);
+
   return (
     <CallMeProvider>
       <StorefrontProvider settings={resolvedSettings}>
@@ -71,7 +75,7 @@ export default async function StorefrontLayout({
           <HeaderShell
             navigation={navigation}
             categories={categories}
-            products={products}
+            products={headerProducts}
             settings={resolvedSettings}
             dispatchInfo={dispatchInfo}
           />

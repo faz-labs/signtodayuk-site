@@ -15,6 +15,7 @@ import {
   SiteSettings,
 } from '@/lib/types';
 import { isPlaceholderValue } from '@/lib/siteSettings';
+import { toCdnUrl } from '@/lib/cdn';
 import { InfoBarDispatchResult } from '@/lib/turnaround';
 import { slugify } from '@/lib/utils';
 import { useStorefront } from './StorefrontContext';
@@ -405,8 +406,11 @@ export function HeaderShell({
           <Link href="/" className="flex items-center gap-3 shrink-0">
             {settings.logoUrl && !isPlaceholderValue(settings.logoUrl) ? (
               <img
-                src={settings.logoUrl}
+                src={toCdnUrl(settings.logoUrl)}
                 alt={settings.businessName || 'Sign Today'}
+                loading="eager"
+                fetchPriority="high"
+                decoding="async"
                 className="h-11 sm:h-[52px] w-auto object-contain"
               />
             ) : (
@@ -464,8 +468,10 @@ export function HeaderShell({
                     >
                       {item.imageUrl ? (
                         <img
-                          src={item.imageUrl}
+                          src={toCdnUrl(item.imageUrl)}
                           alt={item.title}
+                          loading="lazy"
+                          decoding="async"
                           className="h-10 w-10 rounded-[4px] object-cover bg-[var(--c-secondary-dark)] shrink-0"
                         />
                       ) : (

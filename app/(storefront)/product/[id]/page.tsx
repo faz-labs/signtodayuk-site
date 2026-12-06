@@ -2,6 +2,7 @@ import React from 'react';
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { getProductById, getProducts } from '@/lib/db.server';
+import { toCdnUrl, toProductCardSummary } from '@/lib/cdn';
 import { Product } from '@/lib/types';
 import { ProductDetailClient } from '@/components/storefront/ProductDetailClient';
 
@@ -54,7 +55,7 @@ export async function generateMetadata({
     product.strapline ||
     product.description ||
     `${product.title} — Sign Today`;
-  const ogImg = product.seo?.ogImage || product.tileImageUrl || product.imageUrl;
+  const ogImg = toCdnUrl(product.seo?.ogImage || product.tileImageUrl || product.imageUrl);
   return {
     title,
     description,
@@ -91,7 +92,7 @@ export default async function ProductDetailPage({
     '@type': 'Product',
     name: product.title,
     description: product.description || product.tagline || '',
-    ...(product.imageUrl ? { image: product.imageUrl } : {}),
+    ...(product.imageUrl ? { image: toCdnUrl(product.imageUrl) } : {}),
     ...(!isQuoteOnly && lowPrice > 0
       ? {
           offers: {
@@ -103,6 +104,18 @@ export default async function ProductDetailPage({
       : {}),
   };
 
+  // Slim catalog summaries for related/alternatives/replacements so Vercel RSC payload stays tiny
+  const slimCatalog = allProducts.map(toProductCardSummary);
+  const referencedIds = new Set<string>(
+    (product.sections || []).flatMap((s) => s.productIds || [])
+  );
+  const slimReferencedProducts =
+    referencedIds.size > 0
+      ? slimCatalog.filter(
+          (p) => (p.id && referencedIds.has(p.id)) || referencedIds.has(p.slug)
+        )
+      : [];
+
   return (
     <>
       <script
@@ -111,10 +124,10 @@ export default async function ProductDetailPage({
       />
       <ProductDetailClient
         product={product}
-        relatedProducts={pickRelated(product, allProducts)}
-        alternativeProducts={pickAlternatives(product, allProducts)}
-        replacementProducts={pickReplacementGraphics(product, allProducts)}
-        allProducts={allProducts}
+        relatedProducts={pickRelated(product, slimCatalog)}
+        alternativeProducts={pickAlternatives(product, slimCatalog)}
+        replacementProducts={pickReplacementGraphics(product, slimCatalog)}
+        allProducts={slimReferencedProducts}
       />
     </>
   );
