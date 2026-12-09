@@ -599,14 +599,25 @@ export function OptionsVariantsTab({
     const pct = parseFloat(bulkPercent);
     if (isNaN(pct)) return;
     const hasExplicitSelection = Object.values(selectedRowKeys).some(Boolean);
-    const factor = 1 + pct / 100;
+    const factor = Math.max(0.01, 1 + pct / 100);
     const nextVariants = variants.map((v, idx) => {
       const key = v.id || `idx_${idx}`;
       const shouldUpdate = hasExplicitSelection ? Boolean(selectedRowKeys[key]) : v.isActive !== false;
       if (!shouldUpdate) return v;
+      const nextTiers = Array.isArray(v.tiers)
+        ? v.tiers.map((t) =>
+            typeof t.price === 'number' && t.price > 0
+              ? { ...t, price: Math.max(0.01, Number((t.price * factor).toFixed(2))) }
+              : t
+          )
+        : v.tiers;
       return {
         ...v,
-        priceGbp: Math.max(0, Number(((v.priceGbp || 0) * factor).toFixed(2))),
+        priceGbp:
+          typeof v.priceGbp === 'number' && v.priceGbp > 0
+            ? Math.max(0.01, Number((v.priceGbp * factor).toFixed(2)))
+            : v.priceGbp,
+        ...(nextTiers !== undefined ? { tiers: nextTiers } : {}),
       };
     });
     onChange(optionGroups, nextVariants);

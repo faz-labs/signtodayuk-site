@@ -340,17 +340,29 @@ export async function updateProduct(
     return null;
   }
 
-  if (isLargePricing && (hasVariantsInUpdate || hasMatrixInUpdate || hasExtendedLarge)) {
+  // Check if the existing product already stores pricing in the external subcollection
+  const existingDocSnap = await db.collection('products').doc(targetDocId).get();
+  const existingData = (existingDocSnap.data() as any) || {};
+  const alreadyExternal = Boolean(existingData.pricingDataExternal);
+
+  const shouldUseExternal = isLargePricing || alreadyExternal;
+  const hasExternalFieldsInUpdate =
+    hasVariantsInUpdate ||
+    hasMatrixInUpdate ||
+    updates.variants !== undefined ||
+    updates.artworkTemplates !== undefined ||
+    updates.profitTable !== undefined ||
+    updates.specTable !== undefined;
+
+  if (shouldUseExternal && hasExternalFieldsInUpdate) {
     payload.pricingDataExternal = true;
     const pricingPayload: any = {};
     if (hasVariantsInUpdate) pricingPayload.variantQuantityTiers = updates.variantQuantityTiers;
     if (hasMatrixInUpdate) pricingPayload.priceMatrix = updates.priceMatrix;
-    if (hasExtendedLarge) {
-      if (updates.variants) pricingPayload.variants = updates.variants;
-      if (updates.artworkTemplates) pricingPayload.artworkTemplates = updates.artworkTemplates;
-      if (updates.profitTable) pricingPayload.profitTable = updates.profitTable;
-      if (updates.specTable) pricingPayload.specTable = updates.specTable;
-    }
+    if (updates.variants !== undefined) pricingPayload.variants = updates.variants;
+    if (updates.artworkTemplates !== undefined) pricingPayload.artworkTemplates = updates.artworkTemplates;
+    if (updates.profitTable !== undefined) pricingPayload.profitTable = updates.profitTable;
+    if (updates.specTable !== undefined) pricingPayload.specTable = updates.specTable;
 
     await db
       .collection('products')
@@ -361,7 +373,7 @@ export async function updateProduct(
 
     delete payload.variantQuantityTiers;
     delete payload.priceMatrix;
-    if (hasExtendedLarge) {
+    if (hasExtendedLarge || (alreadyExternal && updates.variants !== undefined && (updates.variants.length || 0) > 10)) {
       delete payload.variants;
       delete payload.artworkTemplates;
       delete payload.profitTable;
@@ -384,7 +396,11 @@ export async function updateProduct(
   const updatedSnap = await db.collection('products').doc(targetDocId).get();
   const updatedProduct: Product = !updatedSnap.exists
     ? ({ id: targetDocId, ...payload } as Product)
-    : ({ id: updatedSnap.id, ...updatedSnap.data() } as Product);
+    : ({
+        id: updatedSnap.id,
+        ...updatedSnap.data(),
+        ...(updates.variants !== undefined ? { variants: updates.variants } : {}),
+      } as Product);
   await syncSearchIndexForProductServer(updatedProduct).catch(() => {});
   return updatedProduct;
 }

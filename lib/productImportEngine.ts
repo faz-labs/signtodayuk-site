@@ -378,74 +378,158 @@ function parseCsvProducts(csvText: string): any[] {
   return products;
 }
 
+export interface ScaleProductPricesOptions {
+  /** 'nearest' = standard 2dp Math.round (bulk % modal), 'ceil' = round UP to 2dp (Process 6 rules) */
+  rounding?: 'nearest' | 'ceil';
+  /** Optional minimum price floor applied to positive scaled prices */
+  minPrice?: number;
+  /** Also scale material finish surcharges (per_sqm, per_item, per_metre_edge) */
+  scaleFinishes?: boolean;
+  /** Preserve/record priceMultiplier and sourcePrice (used by Process 6 repricer) */
+  recordRuleMeta?: boolean;
+}
+
 /**
- * Process 6: Pricing rules support.
- * Multiplies all pricing tables (base price, quantityTiers, variantQuantityTiers, and priceMatrix)
- * by a factor (e.g. 1.3 for +30% markup), rounding up to 2 decimal places.
+ * Scales ALL price fields on a Product (hardware variants, variant quantity tiers,
+ * basePrice, fromPrice, starting price, discountedPrice, material pricePerSqm & minChargeGbp,
+ * fixed card price labels, legacy quantityTiers, variantQuantityTiers, priceMatrix, and
+ * optionally material finish surcharges) by a positive multiplier `factor`.
+ *
+ * Never fabricates prices on £0 / quote-only fields.
  */
-export function repriceProductData(
+export function scaleProductPrices(
   product: Product,
-  multiplier: number,
-  floorPrice?: number
+  factor: number,
+  options: ScaleProductPricesOptions = {}
 ): Product {
-  const factor = typeof multiplier === 'number' && multiplier > 0 ? multiplier : 1.0;
+  const safeFactor = typeof factor === 'number' && Number.isFinite(factor) && factor > 0 ? factor : 1.0;
+  const rounding = options.rounding || 'nearest';
+  const minPrice = options.minPrice;
 
-  // Round up to 2 decimals (e.g. 10.451 -> 10.46)
-  const roundUp = (val: number): number => {
-    const scaled = Math.ceil(Number(val.toFixed(4)) * 100) / 100;
-    return floorPrice !== undefined ? Math.max(floorPrice, scaled) : scaled;
+  const scalePositive = (val?: number | string): number | undefined => {
+    const num = typeof val === 'number' ? val : typeof val === 'string' ? parseFloat(val) : NaN;
+    if (!Number.isFinite(num) || num <= 0) return undefined;
+    const raw = num * safeFactor;
+    const rounded =
+      rounding === 'ceil'
+        ? Math.ceil(Number(raw.toFixed(4)) * 100) / 100
+        : Math.round(raw * 100) / 100;
+    const clamped = minPrice !== undefined ? Math.max(minPrice, rounded) : Math.max(0.01, rounded);
+    return Number(clamped.toFixed(2));
   };
 
-  const repriced: Product = {
-    ...product,
-    priceMultiplier: factor,
-    sourcePrice: product.sourcePrice || product.price,
-    price: roundUp(product.price * factor),
-    updatedAt: Date.now(),
-  };
-
-  if (product.discountedPrice) {
-    repriced.discountedPrice = roundUp(product.discountedPrice * factor);
-  }
-
-  // Reprice Base Quantity Tiers
-  if (Array.isArray(product.quantityTiers)) {
-    repriced.quantityTiers = product.quantityTiers.map((t, idx) => {
-      if (idx === 0 && t.price !== undefined) {
-        return { ...t, price: roundUp(t.price * factor) };
-      }
-      // If explicit price exists on tier
-      if (t.price !== undefined) {
-        return { ...t, price: roundUp(t.price * factor) };
+  const scaleTierList = (tiers: QuantityTier[]): QuantityTier[] =>
+    tiers.map((t) => {
+      if (t.price !== undefined && t.price !== null && String(t.price) !== '') {
+        const nextTierPrice = scalePositive(t.price);
+        if (nextTierPrice !== undefined) {
+          return { ...t, price: nextTierPrice };
+        }
       }
       return { ...t };
     });
+
+  const repriced: Product = {
+    ...product,
+    updatedAt: Date.now(),
+  };
+
+  if (options.recordRuleMeta) {
+    repriced.priceMultiplier = safeFactor;
+    repriced.sourcePrice = product.sourcePrice || product.price;
   }
 
-  // Reprice Variant Quantity Tiers
-  if (product.variantQuantityTiers) {
-    const repricedVariants: Record<string, QuantityTier[]> = {};
+  // 1. Scale Venture Hardware Variants (variants[].priceGbp + nested variants[].tiers[])
+  let minActiveVariantPrice: number | undefined;
+  if (Array.isArray(product.variants) && product.variants.length > 0) {
+    const scaledVariants = product.variants.map((v) => {
+      const nextPriceGbp =
+        typeof v.priceGbp === 'number' && v.priceGbp > 0
+          ? (scalePositive(v.priceGbp) ?? v.priceGbp)
+          : v.priceGbp;
+      const nextTiers =
+        Array.isArray(v.tiers) && v.tiers.length > 0 ? scaleTierList(v.tiers) : v.tiers;
+      return {
+        ...v,
+        priceGbp: nextPriceGbp,
+        ...(nextTiers !== undefined ? { tiers: nextTiers } : {}),
+      };
+    });
+    repriced.variants = scaledVariants;
+
+    const activePrices = scaledVariants
+      .filter((v) => v && v.isActive !== false && typeof v.priceGbp === 'number' && v.priceGbp > 0)
+      .map((v) => v.priceGbp);
+    if (activePrices.length > 0) {
+      minActiveVariantPrice = Math.min(...activePrices);
+    }
+  }
+
+  // 2. Scale Material per-m² rate & minimum charge
+  if (typeof product.pricePerSqm === 'number' && product.pricePerSqm > 0) {
+    repriced.pricePerSqm = scalePositive(product.pricePerSqm) ?? product.pricePerSqm;
+  }
+  if (typeof product.minChargeGbp === 'number' && product.minChargeGbp > 0) {
+    repriced.minChargeGbp = scalePositive(product.minChargeGbp) ?? product.minChargeGbp;
+  }
+
+  // 3. Scale hardware 0-variant basePrice
+  if (typeof product.basePrice === 'number' && product.basePrice > 0) {
+    repriced.basePrice = scalePositive(product.basePrice) ?? product.basePrice;
+  }
+
+  // 4. Scale discountedPrice
+  if (typeof product.discountedPrice === 'number' && product.discountedPrice > 0) {
+    repriced.discountedPrice = scalePositive(product.discountedPrice) ?? product.discountedPrice;
+  }
+
+  // 5. Scale fixed card priceLabel override (e.g. "Only £260.00 for a 3m-wide")
+  if (
+    product.card?.priceLabel?.source === 'fixed' &&
+    typeof product.card.priceLabel.value === 'number' &&
+    product.card.priceLabel.value > 0
+  ) {
+    repriced.card = {
+      ...product.card,
+      priceLabel: {
+        ...product.card.priceLabel,
+        value: scalePositive(product.card.priceLabel.value) ?? product.card.priceLabel.value,
+      },
+    };
+  }
+
+  // 6. Scale legacy Base Quantity Tiers
+  const rawQuantityTiers =
+    typeof product.quantityTiers === 'string'
+      ? (() => {
+          try {
+            return JSON.parse(product.quantityTiers);
+          } catch {
+            return undefined;
+          }
+        })()
+      : product.quantityTiers;
+  if (Array.isArray(rawQuantityTiers) && rawQuantityTiers.length > 0) {
+    repriced.quantityTiers = scaleTierList(rawQuantityTiers);
+  }
+
+  // 7. Scale legacy Variant Quantity Tiers
+  if (product.variantQuantityTiers && typeof product.variantQuantityTiers === 'object') {
+    const repricedVariantTiers: Record<string, QuantityTier[]> = {};
     for (const [key, tiers] of Object.entries(product.variantQuantityTiers)) {
       if (Array.isArray(tiers)) {
-        repricedVariants[key] = tiers.map((t, idx) => {
-          if (idx === 0 && t.price !== undefined) {
-            return { ...t, price: roundUp(t.price * factor) };
-          }
-          if (t.price !== undefined) {
-            return { ...t, price: roundUp(t.price * factor) };
-          }
-          return { ...t };
-        });
+        repricedVariantTiers[key] = scaleTierList(tiers);
       }
     }
-    repriced.variantQuantityTiers = repricedVariants;
+    repriced.variantQuantityTiers = repricedVariantTiers;
   }
 
-  // Reprice Price Matrix
+  // 8. Scale Price Matrix cells
   if (product.priceMatrix && product.priceMatrix.cells) {
     const repricedCells: Record<string, number> = {};
     for (const [coord, cellPrice] of Object.entries(product.priceMatrix.cells)) {
-      repricedCells[coord] = roundUp(Number(cellPrice) * factor);
+      const scaledCell = scalePositive(cellPrice);
+      repricedCells[coord] = scaledCell !== undefined ? scaledCell : Number(cellPrice) || 0;
     }
     repriced.priceMatrix = {
       ...product.priceMatrix,
@@ -453,7 +537,92 @@ export function repriceProductData(
     };
   }
 
+  // 9. Optionally scale Material Finish Surcharges (finishSections & legacy finishes)
+  if (options.scaleFinishes) {
+    if (Array.isArray(product.finishSections) && product.finishSections.length > 0) {
+      repriced.finishSections = product.finishSections.map((sec) => ({
+        ...sec,
+        options: (sec.options || []).map((opt) => {
+          if (
+            (opt.charge === 'per_sqm' ||
+              opt.charge === 'per_item' ||
+              opt.charge === 'per_metre_edge') &&
+            typeof opt.value === 'number' &&
+            opt.value > 0
+          ) {
+            return { ...opt, value: scalePositive(opt.value) ?? opt.value };
+          }
+          return opt;
+        }),
+      }));
+    }
+    if (Array.isArray(product.finishes) && product.finishes.length > 0) {
+      repriced.finishes = product.finishes.map((fin) => {
+        const nextFin = { ...fin };
+        if (
+          fin.surchargeType !== 'percent' &&
+          fin.surchargeType !== 'ask' &&
+          fin.surchargeType !== 'none' &&
+          typeof fin.surchargeValue === 'number' &&
+          fin.surchargeValue > 0
+        ) {
+          nextFin.surchargeValue = scalePositive(fin.surchargeValue) ?? fin.surchargeValue;
+        }
+        if (typeof fin.surchargeGbp === 'number' && fin.surchargeGbp > 0) {
+          nextFin.surchargeGbp = scalePositive(fin.surchargeGbp) ?? fin.surchargeGbp;
+        }
+        if (typeof fin.surchargePerSqm === 'number' && fin.surchargePerSqm > 0) {
+          nextFin.surchargePerSqm = scalePositive(fin.surchargePerSqm) ?? fin.surchargePerSqm;
+        }
+        return nextFin;
+      });
+    }
+  }
+
+  // 10. Keep catalog base `price` and starting `fromPrice` perfectly synced with active variants / material rate
+  if (minActiveVariantPrice !== undefined) {
+    repriced.price = minActiveVariantPrice;
+    repriced.fromPrice = minActiveVariantPrice;
+  } else if (product.kind === 'material' && typeof repriced.pricePerSqm === 'number' && repriced.pricePerSqm > 0) {
+    repriced.price = repriced.pricePerSqm;
+    if (typeof product.fromPrice === 'number' && product.fromPrice > 0) {
+      repriced.fromPrice = repriced.pricePerSqm;
+    }
+  } else if (typeof repriced.basePrice === 'number' && repriced.basePrice > 0) {
+    repriced.price = repriced.basePrice;
+    if (typeof product.fromPrice === 'number' && product.fromPrice > 0) {
+      repriced.fromPrice = repriced.basePrice;
+    }
+  } else if (typeof product.price === 'number' && product.price > 0) {
+    repriced.price = scalePositive(product.price) ?? product.price;
+    if (typeof product.fromPrice === 'number' && product.fromPrice > 0) {
+      repriced.fromPrice = scalePositive(product.fromPrice) ?? repriced.price;
+    }
+  } else if (typeof product.fromPrice === 'number' && product.fromPrice > 0) {
+    repriced.fromPrice = scalePositive(product.fromPrice) ?? product.fromPrice;
+  }
+
   return repriced;
+}
+
+/**
+ * Process 6: Pricing rules support.
+ * Multiplies all pricing tables (base price, variants, material per-m² rate, quantityTiers,
+ * variantQuantityTiers, and priceMatrix) by a factor (e.g. 1.3 for +30% markup),
+ * rounding up to 2 decimal places.
+ */
+export function repriceProductData(
+  product: Product,
+  multiplier: number,
+  floorPrice?: number,
+  scaleFinishes: boolean = false
+): Product {
+  return scaleProductPrices(product, multiplier, {
+    rounding: 'ceil',
+    minPrice: floorPrice,
+    scaleFinishes,
+    recordRuleMeta: true,
+  });
 }
 
 /**

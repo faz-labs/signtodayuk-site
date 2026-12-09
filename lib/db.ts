@@ -565,19 +565,39 @@ export async function updateProduct(
 
   const hasVariantsInUpdate = updates.variantQuantityTiers !== undefined;
   const hasMatrixInUpdate = updates.priceMatrix !== undefined;
+  const hasVentureVariants = updates.variants !== undefined;
   const variantKeysCount = updates.variantQuantityTiers ? Object.keys(updates.variantQuantityTiers).length : 0;
-  const isLargePricing = variantKeysCount > 5 || Boolean(updates.priceMatrix) || updates.pricingDataExternal === true;
+  const hasExtendedLarge =
+    (updates.variants?.length || 0) > 10 ||
+    (updates.artworkTemplates?.length || 0) > 10 ||
+    (updates.profitTable?.rows?.length || 0) > 10 ||
+    (updates.specTable?.rows?.length || 0) > 8;
+  const isLargePricing =
+    variantKeysCount > 5 ||
+    Boolean(updates.priceMatrix) ||
+    hasExtendedLarge ||
+    updates.pricingDataExternal === true;
 
-  // Separate subcollection pricing data if large
-  if (isLargePricing && (hasVariantsInUpdate || hasMatrixInUpdate)) {
+  // Separate / sync subcollection pricing data if large (keeps pricingData/default.variants in sync!)
+  if (isLargePricing && (hasVariantsInUpdate || hasMatrixInUpdate || hasVentureVariants || hasExtendedLarge)) {
     payload.pricingDataExternal = true;
     const pricingPayload: any = {};
     if (hasVariantsInUpdate) pricingPayload.variantQuantityTiers = updates.variantQuantityTiers;
     if (hasMatrixInUpdate) pricingPayload.priceMatrix = updates.priceMatrix;
+    if (hasVentureVariants) pricingPayload.variants = updates.variants;
+    if (updates.artworkTemplates !== undefined) pricingPayload.artworkTemplates = updates.artworkTemplates;
+    if (updates.profitTable !== undefined) pricingPayload.profitTable = updates.profitTable;
+    if (updates.specTable !== undefined) pricingPayload.specTable = updates.specTable;
 
     await saveProductPricingData(id, pricingPayload);
     delete payload.variantQuantityTiers;
     delete payload.priceMatrix;
+    if (hasExtendedLarge) {
+      delete payload.variants;
+      delete payload.artworkTemplates;
+      delete payload.profitTable;
+      delete payload.specTable;
+    }
   }
 
   if (isConfigured && db) {

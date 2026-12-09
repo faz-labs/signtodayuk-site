@@ -9,6 +9,8 @@ import { ProductForm } from './ProductForm';
 import { ImageWithFallback } from '@/components/storefront/ImageWithFallback';
 import { formatCurrency, calculateDiscount, slugify } from '@/lib/utils';
 import { invalidateProductsCache, bulkUpdateProductStatus, getProductById } from '@/lib/db';
+import { getAdminAuthHeaders } from '@/lib/auth-context';
+import { scaleProductPrices } from '@/lib/productImportEngine';
 import { ProductImportModal } from './ProductImportModal';
 import { ProductRepriceModal } from './ProductRepriceModal';
 import {
@@ -90,6 +92,7 @@ export function ProductManager({
   const [bulkProductId, setBulkProductId] = useState<string>('');
   const [bulkDirection, setBulkDirection] = useState<'increase' | 'decrease'>('increase');
   const [bulkPercent, setBulkPercent] = useState<string>('10');
+  const [bulkScaleFinishes, setBulkScaleFinishes] = useState<boolean>(false);
   const [isApplyingBulk, setIsApplyingBulk] = useState(false);
 
   // Process 1 & Process 6 & Process 5 Modal & Selection States
@@ -155,86 +158,57 @@ export function ProductManager({
 
   const bulkPreviewItems = useMemo(() => {
     return targetBulkProducts.map((p) => {
-      const rawTiers = p.quantityTiers;
-      const tiersList: QuantityTier[] = Array.isArray(rawTiers)
-        ? rawTiers
-        : typeof rawTiers === 'string'
-        ? (() => { try { return JSON.parse(rawTiers); } catch { return []; } })()
-        : [];
-
-      const oldPrice = p.price || tiersList[0]?.price || 0;
-      const newPrice = Math.max(0.5, Number((oldPrice * adjustmentFactor).toFixed(2)));
-      const priceDiff = Number((newPrice - oldPrice).toFixed(2));
-
-      let oldDiscounted: number | undefined = undefined;
-      let newDiscounted: number | undefined = undefined;
-      if (p.discountedPrice && p.discountedPrice > 0) {
-        oldDiscounted = p.discountedPrice;
-        newDiscounted = Math.max(0.5, Number((oldDiscounted * adjustmentFactor).toFixed(2)));
-      }
-
-      // 1. Scale standard quantity tiers
-      const updatedQuantityTiers = tiersList.map((t, idx) => {
-        const rawPrice =
-          typeof t.price === 'number'
-            ? t.price
-            : typeof t.price === 'string'
-            ? parseFloat(t.price)
-            : NaN;
-        let tierPrice: number | undefined = undefined;
-        if (!isNaN(rawPrice) && rawPrice > 0) {
-          tierPrice = Math.max(0.5, Number((rawPrice * adjustmentFactor).toFixed(2)));
-        } else if (idx === 0) {
-          tierPrice = newPrice;
-        }
-        return {
-          ...t,
-          ...(tierPrice !== undefined ? { price: tierPrice } : {}),
-        };
+      const scaled = scaleProductPrices(p, adjustmentFactor, {
+        rounding: 'nearest',
+        minPrice: 0.5,
+        scaleFinishes: bulkScaleFinishes,
       });
 
-      // 2. Scale all variant combination quantity tiers
-      const updatedVariantQuantityTiers: Record<string, QuantityTier[]> = {};
-      if (p.variantQuantityTiers) {
-        for (const [vKey, tiers] of Object.entries(p.variantQuantityTiers)) {
-          if (Array.isArray(tiers)) {
-            updatedVariantQuantityTiers[vKey] = tiers.map((t, tIdx) => {
-              const rawPrice =
-                typeof t.price === 'number'
-                  ? t.price
-                  : typeof t.price === 'string'
-                  ? parseFloat(t.price)
-                  : NaN;
-              if (!isNaN(rawPrice) && rawPrice > 0) {
-                return {
-                  ...t,
-                  price: Math.max(0.5, Number((rawPrice * adjustmentFactor).toFixed(2))),
-                };
-              }
-              if (tIdx === 0) {
-                return {
-                  ...t,
-                  price: newPrice,
-                };
-              }
-              return t;
-            });
-          }
-        }
-      }
+      const activeOldVars = (p.variants || []).filter(
+        (v) => v && v.isActive !== false && typeof v.priceGbp === 'number' && v.priceGbp > 0
+      );
+      const activeNewVars = (scaled.variants || []).filter(
+        (v) => v && v.isActive !== false && typeof v.priceGbp === 'number' && v.priceGbp > 0
+      );
+
+      const isMaterial = p.kind === 'material';
+      const oldPrice = isMaterial
+        ? p.pricePerSqm || p.price || 0
+        : activeOldVars.length > 0
+        ? Math.min(...activeOldVars.map((v) => v.priceGbp))
+        : p.basePrice || p.fromPrice || p.price || 0;
+      const newPrice = isMaterial
+        ? scaled.pricePerSqm || scaled.price || 0
+        : activeNewVars.length > 0
+        ? Math.min(...activeNewVars.map((v) => v.priceGbp))
+        : scaled.basePrice || scaled.fromPrice || scaled.price || 0;
+      const priceDiff = Number((newPrice - oldPrice).toFixed(2));
+
+      const oldVarMax = activeOldVars.length > 1 ? Math.max(...activeOldVars.map((v) => v.priceGbp)) : undefined;
+      const newVarMax = activeNewVars.length > 1 ? Math.max(...activeNewVars.map((v) => v.priceGbp)) : undefined;
+
+      const oldDiscounted = p.discountedPrice && p.discountedPrice > 0 ? p.discountedPrice : undefined;
+      const newDiscounted =
+        oldDiscounted !== undefined && scaled.discountedPrice !== undefined
+          ? scaled.discountedPrice
+          : undefined;
 
       return {
         product: p,
+        scaledProduct: scaled,
+        isMaterial,
+        variantCount: (p.variants || []).length,
+        hasExternalPricing: Boolean(p.pricingDataExternal),
         oldPrice,
         newPrice,
+        oldVarMax,
+        newVarMax,
         priceDiff,
         oldDiscounted,
         newDiscounted,
-        updatedQuantityTiers,
-        updatedVariantQuantityTiers,
       };
     });
-  }, [targetBulkProducts, adjustmentFactor]);
+  }, [targetBulkProducts, adjustmentFactor, bulkScaleFinishes]);
 
   const handleApplyBulkPrices = async () => {
     if (parsedPercent <= 0) {
@@ -253,44 +227,39 @@ export function ProductManager({
         : bulkScope === 'product'
         ? `product "${bulkPreviewItems[0]?.product.title || 'Selected'}"`
         : `category "${bulkCategory}"`;
-    const confirmPrompt = `Are you sure you want to ${actionText} prices by ${parsedPercent}% for ${bulkPreviewItems.length} product(s) in ${scopeText}?`;
+    const confirmPrompt = `Are you sure you want to ${actionText} prices by ${effectivePct}% for ${bulkPreviewItems.length} product(s) in ${scopeText}? This updates base/starting "From" prices, ALL product variations, material per-m² rates, and storefront search prices.`;
     if (!window.confirm(confirmPrompt)) return;
 
     setIsApplyingBulk(true);
-    let successCount = 0;
-    let failedCount = 0;
 
     try {
-      // Parallel batching: Process 6 products concurrently for fast, reliable updates
-      const batchSize = 6;
-      for (let i = 0; i < bulkPreviewItems.length; i += batchSize) {
-        const batch = bulkPreviewItems.slice(i, i + batchSize);
-        await Promise.all(
-          batch.map(async (item) => {
-            const targetId = item.product.id || item.product.slug;
-            if (!targetId) return;
+      const headers = await getAdminAuthHeaders();
+      const targetIds = bulkPreviewItems
+        .map((item) => item.product.id || item.product.slug)
+        .filter(Boolean);
 
-            const updates: Partial<Product> = {
-              price: item.newPrice,
-              ...(item.newDiscounted !== undefined ? { discountedPrice: item.newDiscounted } : {}),
-              ...(item.updatedQuantityTiers && item.updatedQuantityTiers.length > 0
-                ? { quantityTiers: item.updatedQuantityTiers }
-                : {}),
-              ...(item.updatedVariantQuantityTiers &&
-              Object.keys(item.updatedVariantQuantityTiers).length > 0
-                ? { variantQuantityTiers: item.updatedVariantQuantityTiers }
-                : {}),
-            };
+      const res = await fetch('/api/admin/products/bulk-price', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...headers,
+        },
+        body: JSON.stringify({
+          scope: bulkScope,
+          category: bulkCategory,
+          productId: bulkProductId,
+          productIds: targetIds,
+          direction: bulkDirection,
+          percent: effectivePct,
+          scaleFinishes: bulkScaleFinishes,
+          rounding: 'nearest',
+          minPrice: 0.5,
+        }),
+      });
 
-            try {
-              await onUpdateProduct(targetId, updates);
-              successCount++;
-            } catch (err) {
-              console.error(`Failed to update ${item.product.title}:`, err);
-              failedCount++;
-            }
-          })
-        );
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || 'Bulk price update failed on server.');
       }
 
       invalidateProductsCache();
@@ -302,16 +271,20 @@ export function ProductManager({
         }
       }
 
+      const updatedCount = Number(data.updatedCount || 0);
+      const failedCount = Number(data.failedCount || 0);
+      const variantsCount = Number(data.totalVariantsUpdated || 0);
+
       if (failedCount === 0) {
         showNotification(
           'success',
-          `Successfully ${actionText}d prices by ${parsedPercent}% across ${successCount} products (including all quantity tables and variants).`
+          `Successfully ${actionText}d prices by ${effectivePct}% across ${updatedCount} product(s) including ${variantsCount} variation(s), starting "From" prices, and search index.`
         );
         setIsBulkPriceModalOpen(false);
       } else {
         showNotification(
           'error',
-          `Updated ${successCount} products, but ${failedCount} products failed.`
+          `Updated ${updatedCount} product(s) (${variantsCount} variations), but ${failedCount} failed.`
         );
       }
     } catch (err: any) {
@@ -843,11 +816,12 @@ export function ProductManager({
                           <>
                             <div className="font-black text-slate-900">
                               {formatCurrency(
-                                product.pricingMode === 'per_sqm' && product.pricePerSqm
+                                (product.kind === 'material' || product.pricingMode === 'per_sqm') &&
+                                  product.pricePerSqm
                                   ? product.pricePerSqm
-                                  : product.fromPrice ?? activePrice
+                                  : product.fromPrice ?? product.basePrice ?? activePrice
                               )}
-                              {product.pricingMode === 'per_sqm' && (
+                              {(product.kind === 'material' || product.pricingMode === 'per_sqm') && (
                                 <span className="text-[10px] font-bold text-slate-500 ml-1">/m²</span>
                               )}
                             </div>
@@ -1011,7 +985,7 @@ export function ProductManager({
         isOpen={isBulkPriceModalOpen}
         onClose={() => !isApplyingBulk && setIsBulkPriceModalOpen(false)}
         title="Bulk Price Adjustment (%)"
-        description="Quickly adjust product base prices by a percentage across all products or within a specific category."
+        description="Increase or decrease base prices, starting 'From' prices, all product variations, material per-m² rates, and fixed card labels across all products or a category."
         maxWidth="3xl"
       >
         <div className="space-y-6 pt-2">
@@ -1219,6 +1193,19 @@ export function ProductManager({
             </div>
           </div>
 
+          {/* Optional: Also scale Material finish surcharges */}
+          <label className="flex items-center gap-2.5 p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs font-semibold text-slate-700 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={bulkScaleFinishes}
+              onChange={(e) => setBulkScaleFinishes(e.target.checked)}
+              className="h-4 w-4 rounded border-slate-300 text-[#012169]"
+            />
+            <span>
+              Also scale Material finish surcharges (e.g. Lamination per m², Corner Holes, Rounded Corners)
+            </span>
+          </label>
+
           {/* 3. Live Price Preview */}
           <div>
             <div className="flex items-center justify-between mb-2">
@@ -1226,7 +1213,7 @@ export function ProductManager({
                 4. Live Price Preview ({bulkPreviewItems.length} Products Affected)
               </label>
               <span className="text-[11px] text-slate-400 font-medium">
-                Rounded to 2 decimals · min £0.50
+                Updates base, starting &ldquo;From&rdquo;, all variations &amp; per-m² rates
               </span>
             </div>
 
@@ -1237,7 +1224,19 @@ export function ProductManager({
             ) : (
               <div className="max-h-64 overflow-y-auto border border-slate-200 rounded-xl divide-y divide-slate-100 bg-slate-50/50">
                 {bulkPreviewItems.map(
-                  ({ product, oldPrice, newPrice, priceDiff, oldDiscounted, newDiscounted }) => (
+                  ({
+                    product,
+                    isMaterial,
+                    variantCount,
+                    hasExternalPricing,
+                    oldPrice,
+                    newPrice,
+                    oldVarMax,
+                    newVarMax,
+                    priceDiff,
+                    oldDiscounted,
+                    newDiscounted,
+                  }) => (
                     <div
                       key={product.id || product.slug}
                       className="p-3 flex items-center justify-between text-xs bg-white hover:bg-blue-50/30 transition-colors"
@@ -1246,34 +1245,66 @@ export function ProductManager({
                         <div className="font-bold text-slate-900 truncate max-w-sm">
                           {product.title}
                         </div>
-                        <div className="text-[10px] text-slate-400 font-mono">
-                          {product.category}
+                        <div className="text-[10px] text-slate-400 font-mono flex flex-wrap items-center gap-1.5">
+                          <span>{product.category}</span>
+                          {isMaterial && (
+                            <span className="px-1.5 py-0.2 rounded bg-amber-50 text-amber-700 font-sans font-bold">
+                              per m²
+                            </span>
+                          )}
+                          {variantCount > 0 && (
+                            <span className="px-1.5 py-0.2 rounded bg-blue-50 text-blue-700 font-sans font-bold">
+                              {variantCount} variation{variantCount === 1 ? '' : 's'}
+                            </span>
+                          )}
+                          {hasExternalPricing && variantCount === 0 && (
+                            <span className="px-1.5 py-0.2 rounded bg-indigo-50 text-indigo-700 font-sans font-bold">
+                              all external variations synced
+                            </span>
+                          )}
                         </div>
                       </div>
                       <div className="text-right shrink-0">
-                        <div className="flex items-center gap-2 justify-end">
-                          <span className="text-slate-400 line-through font-mono text-[11px]">
-                            {formatCurrency(oldPrice)}
+                        {oldPrice === 0 && (product.hidePrice || product.hidePriceTable) ? (
+                          <span className="text-[11px] font-semibold text-slate-400">
+                            Quote only (unchanged)
                           </span>
-                          <span className="font-black text-slate-900 font-mono">
-                            → {formatCurrency(newPrice)}
-                          </span>
-                          <span
-                            className={`text-[10px] font-black px-1.5 py-0.5 rounded-md ${
-                              priceDiff > 0
-                                ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                                : priceDiff < 0
-                                ? 'bg-rose-50 text-rose-700 border border-rose-200'
-                                : 'bg-slate-100 text-slate-600'
-                            }`}
-                          >
-                            {priceDiff > 0 ? `+${formatCurrency(priceDiff)}` : formatCurrency(priceDiff)}
-                          </span>
-                        </div>
-                        {oldDiscounted !== undefined && newDiscounted !== undefined && (
-                          <div className="text-[10px] text-slate-400 mt-0.5">
-                            Sale: {formatCurrency(oldDiscounted)} → {formatCurrency(newDiscounted)}
-                          </div>
+                        ) : (
+                          <>
+                            <div className="flex items-center gap-2 justify-end">
+                              <span className="text-slate-400 line-through font-mono text-[11px]">
+                                {variantCount > 0 ? 'From ' : ''}
+                                {formatCurrency(oldPrice)}
+                                {isMaterial ? '/m²' : ''}
+                              </span>
+                              <span className="font-black text-slate-900 font-mono">
+                                → {variantCount > 0 ? 'From ' : ''}
+                                {formatCurrency(newPrice)}
+                                {isMaterial ? '/m²' : ''}
+                              </span>
+                              <span
+                                className={`text-[10px] font-black px-1.5 py-0.5 rounded-md ${
+                                  priceDiff > 0
+                                    ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                                    : priceDiff < 0
+                                    ? 'bg-rose-50 text-rose-700 border border-rose-200'
+                                    : 'bg-slate-100 text-slate-600'
+                                }`}
+                              >
+                                {priceDiff > 0 ? `+${formatCurrency(priceDiff)}` : formatCurrency(priceDiff)}
+                              </span>
+                            </div>
+                            {oldVarMax !== undefined && newVarMax !== undefined && (
+                              <div className="text-[10px] text-slate-500 mt-0.5 font-mono">
+                                Top variation: {formatCurrency(oldVarMax)} → {formatCurrency(newVarMax)}
+                              </div>
+                            )}
+                            {oldDiscounted !== undefined && newDiscounted !== undefined && (
+                              <div className="text-[10px] text-slate-400 mt-0.5">
+                                Sale: {formatCurrency(oldDiscounted)} → {formatCurrency(newDiscounted)}
+                              </div>
+                            )}
+                          </>
                         )}
                       </div>
                     </div>
@@ -1286,7 +1317,7 @@ export function ProductManager({
           {/* Modal Action Buttons */}
           <div className="pt-4 border-t border-slate-100 flex items-center justify-between">
             <div className="text-xs text-slate-500 font-medium">
-              Will update base price for{' '}
+              Will update base, &ldquo;From&rdquo; &amp; all variation prices for{' '}
               <strong className="text-slate-900">{bulkPreviewItems.length}</strong> product
               {bulkPreviewItems.length === 1 ? '' : 's'}.
             </div>

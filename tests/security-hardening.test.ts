@@ -507,11 +507,20 @@ describe('Security Hardening Verification', () => {
         headers: { Cookie: 'cms_session=spoof' },
       })
     );
+    const { POST: postBulkPrice } = await import('@/app/api/admin/products/bulk-price/route');
+    const r5 = await postBulkPrice(
+      new NextRequest('http://localhost:3000/api/admin/products/bulk-price', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Cookie: 'cms_session=spoof' },
+        body: JSON.stringify({ scope: 'all', direction: 'increase', percent: 10 }),
+      })
+    );
 
     assert.equal(r1.status, 401);
     assert.equal(r2.status, 401);
     assert.equal(r3.status, 401);
     assert.equal(r4.status, 401);
+    assert.equal(r5.status, 401);
   });
 
   test('13. verifyAdminCredentials surfaces safe projectMismatch / verifyIdToken reason on 401', async () => {

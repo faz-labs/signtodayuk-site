@@ -510,4 +510,118 @@ describe('Turnaround & Opening Hours (Europe/London, DST & Bank Holidays)', () =
     assert.equal(slim.gallery, undefined);
     assert.equal(slim.fromPrice, 35);
   });
+
+  test('13. Bulk price increase/decrease scales base, starting From price, all variations, material per-m², fixed card labels & finishes', async () => {
+    const { scaleProductPrices } = await import('@/lib/productImportEngine');
+    const { calculateHardwareProductPrice, formatCardPriceLabel } = await import('@/lib/pricing');
+
+    // A. Hardware product with 4 variations + nested tiers -> +10% increase
+    const raptor: any = {
+      id: 'p-raptor',
+      title: 'Raptor Roller Banner',
+      slug: 'raptor',
+      category: 'Roller Banners',
+      kind: 'product',
+      price: 35,
+      fromPrice: 35,
+      variants: [
+        { id: 'v800', name: '800mm', priceGbp: 35, isActive: true },
+        { id: 'v850', name: '850mm', priceGbp: 38, isActive: true },
+        {
+          id: 'v1000',
+          name: '1000mm',
+          priceGbp: 45,
+          isActive: true,
+          tiers: [{ quantity: 1, price: 45 }, { quantity: 5, price: 200 }],
+        },
+        { id: 'v1200', name: '1200mm', priceGbp: 62, isActive: true },
+      ],
+    };
+
+    const up10 = scaleProductPrices(raptor, 1.1, { rounding: 'nearest', minPrice: 0.5 });
+    assert.equal(up10.price, 38.5);
+    assert.equal(up10.fromPrice, 38.5);
+    assert.equal(formatCardPriceLabel(up10), 'From £38.50');
+    assert.deepEqual(
+      up10.variants?.map((v) => v.priceGbp),
+      [38.5, 41.8, 49.5, 68.2]
+    );
+    assert.equal(up10.variants?.[2]?.tiers?.[1]?.price, 220);
+
+    // Selecting standard variation 850mm qty 2 & tiered variation 1000mm qty 5 both reflect scaled prices
+    const selectedVar = calculateHardwareProductPrice({ product: up10, variantId: 'v850', qty: 2 });
+    assert.equal(selectedVar.unitPriceGbp, 41.8);
+    assert.equal(selectedVar.totalGbp, 83.6);
+    const tieredVar = calculateHardwareProductPrice({ product: up10, variantId: 'v1000', qty: 5 });
+    assert.equal(tieredVar.totalGbp, 220);
+    assert.equal(tieredVar.unitPriceGbp, 44);
+
+    // Decreasing by 10% lowers base, fromPrice, and every variation
+    const down10 = scaleProductPrices(raptor, 0.9, { rounding: 'nearest', minPrice: 0.5 });
+    assert.equal(down10.price, 31.5);
+    assert.equal(down10.fromPrice, 31.5);
+    assert.equal(formatCardPriceLabel(down10), 'From £31.50');
+    assert.deepEqual(
+      down10.variants?.map((v) => v.priceGbp),
+      [31.5, 34.2, 40.5, 55.8]
+    );
+
+    // B. Material product -> +20% with scaleFinishes=false vs true
+    const acm: any = {
+      id: 'm-acm',
+      title: 'ACM',
+      slug: 'acm',
+      category: 'Materials',
+      kind: 'material',
+      price: 33.5,
+      pricePerSqm: 33.5,
+      minChargeGbp: 15,
+      finishSections: [
+        {
+          id: 'lam',
+          title: 'Lamination',
+          type: 'select',
+          options: [{ id: 'gloss', title: 'Gloss Lamination', charge: 'per_sqm', value: 9 }],
+        },
+      ],
+    };
+    const acmNoFin = scaleProductPrices(acm, 1.2, { scaleFinishes: false });
+    assert.equal(acmNoFin.pricePerSqm, 40.2);
+    assert.equal(acmNoFin.price, 40.2);
+    assert.equal(acmNoFin.minChargeGbp, 18);
+    assert.equal(formatCardPriceLabel(acmNoFin), '£40.20 per m²');
+    assert.equal(acmNoFin.finishSections?.[0]?.options?.[0]?.value, 9);
+
+    const acmWithFin = scaleProductPrices(acm, 1.2, { scaleFinishes: true });
+    assert.equal(acmWithFin.finishSections?.[0]?.options?.[0]?.value, 10.8);
+
+    // C. Fixed card price label override updates too
+    const popup: any = {
+      id: 'p-pop',
+      title: '3x3 Pop-Up',
+      slug: 'popup',
+      category: 'Exhibition',
+      kind: 'product',
+      price: 260,
+      basePrice: 260,
+      card: { priceLabel: { source: 'fixed', value: 260, prefix: 'Only', suffix: 'for a 3m-wide' } },
+    };
+    const popupUp = scaleProductPrices(popup, 1.1);
+    assert.equal(popupUp.basePrice, 286);
+    assert.equal(formatCardPriceLabel(popupUp), 'Only £286.00 for a 3m-wide');
+
+    // D. Quote-only £0 product stays £0
+    const quoteOnly: any = {
+      id: 'p-q',
+      title: 'Custom Tablecloth',
+      slug: 'custom-tablecloth',
+      category: 'Exhibition',
+      kind: 'product',
+      price: 0,
+      hidePrice: true,
+    };
+    const quoteScaled = scaleProductPrices(quoteOnly, 1.2, { minPrice: 0.5 });
+    assert.equal(quoteScaled.price, 0);
+    assert.equal(formatCardPriceLabel(quoteScaled), '');
+  });
 });
