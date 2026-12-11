@@ -8,7 +8,10 @@ import {
 } from '@/lib/types';
 import { calculateEyeletCount, convertToMm } from '@/lib/pricing';
 import { DimensionUnit } from '@/lib/pricingEngine';
+import { normalizeSiteUrl, sanitizeWhatsappUrl } from '@/lib/siteSettings';
+import { buildWhatsAppOrderUrl } from '@/lib/whatsappOrder';
 import { useStorefront } from './StorefrontContext';
+import { WhatsAppIcon } from './WhatsAppIcon';
 import {
   ArrowLeftRight,
   Check,
@@ -110,7 +113,7 @@ function buildEyeletDots(
 }
 
 export function PriceCalculatorDrawer() {
-  const { calculatorOpen, calculatorMaterialSlug, closeCalculator } = useStorefront();
+  const { settings, calculatorOpen, calculatorMaterialSlug, closeCalculator } = useStorefront();
   const basketEnabled = process.env.NEXT_PUBLIC_ENABLE_BASKET === 'true';
 
   const [isWide, setIsWide] = useState(false);
@@ -485,6 +488,53 @@ export function PriceCalculatorDrawer() {
   };
 
   if (!calculatorOpen) return null;
+
+  // Build calculator WhatsApp order URL on every render (W3 + W5)
+  const whatsappConfigured = Boolean(sanitizeWhatsappUrl(settings.whatsapp));
+  const calcActionsDisabled = pricingLoading || Boolean(limitError) || totalPrice === null;
+
+  const calcWhatsAppUrl = (() => {
+    if (!whatsappConfigured || !activeMaterial || calcActionsDisabled) return '';
+    const siteOrigin =
+      (typeof window !== 'undefined' && window.location?.origin) ||
+      normalizeSiteUrl(process.env.NEXT_PUBLIC_SITE_URL) ||
+      '';
+    const materialSlug = activeMaterial.slug || activeMaterial.id;
+    const materialProductUrl =
+      siteOrigin && materialSlug
+        ? `${siteOrigin.replace(/\/+$/, '')}/product/${encodeURIComponent(materialSlug)}`
+        : '';
+
+    const calcSpecs: Record<string, string> = {
+      Material: activeMaterial.title,
+      Dimensions: `${widthStr}${unit} × ${heightStr}${unit} (${areaSqm.toFixed(2)}m²)`,
+    };
+
+    if (edgeSections.length > 0) {
+      calcSpecs.Edges = differentEdges
+        ? `Top: ${getSideFinishTitle('top')}, Right: ${getSideFinishTitle('right')}, Bottom: ${getSideFinishTitle('bottom')}, Left: ${getSideFinishTitle('left')}`
+        : edgesSummary;
+    }
+
+    wholePrintSections.forEach((sec) => {
+      const summary = getSectionSummary(sec);
+      if (summary && summary !== 'None') {
+        calcSpecs[sec.title] = summary;
+      }
+    });
+
+    return buildWhatsAppOrderUrl({
+      whatsapp: settings.whatsapp,
+      businessName: settings.businessName,
+      intro: priceStatus === 'ask' ? 'quote' : 'order',
+      productTitle: activeMaterial.title,
+      productUrl: materialProductUrl,
+      specs: calcSpecs,
+      qty,
+      priceExVat: totalPrice,
+      priceNote: priceStatus === 'ask' ? '+ finish to confirm' : undefined,
+    });
+  })();
 
   // Scaled preview geometry
   const ratio = widthMm > 0 && heightMm > 0 ? widthMm / heightMm : 2;
@@ -1401,7 +1451,7 @@ export function PriceCalculatorDrawer() {
 
             <button
               type="button"
-              disabled={pricingLoading || Boolean(limitError) || totalPrice === null}
+              disabled={calcActionsDisabled}
               onClick={() => setQuoteOpen((o) => !o)}
               className="w-full h-[46px] rounded-[4px] bg-[var(--buy-btn)] hover:bg-[var(--c-primary)] disabled:opacity-40 text-white text-[15px] font-bold cursor-pointer transition-colors"
             >
@@ -1411,6 +1461,28 @@ export function PriceCalculatorDrawer() {
                 ? 'Add to basket'
                 : 'Request Quote'}
             </button>
+
+            {whatsappConfigured &&
+              (calcActionsDisabled || !calcWhatsAppUrl ? (
+                <span
+                  aria-disabled="true"
+                  className="w-full h-[44px] rounded-[4px] bg-[#25D366]/40 text-white/70 text-[14px] font-bold inline-flex items-center justify-center gap-2 select-none cursor-not-allowed pointer-events-none"
+                >
+                  <WhatsAppIcon className="h-4 w-4 shrink-0" />
+                  <span>Order on WhatsApp</span>
+                </span>
+              ) : (
+                <a
+                  href={calcWhatsAppUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  data-loc="calculator_whatsapp"
+                  className="w-full h-[44px] rounded-[4px] bg-[#25D366] hover:bg-[#1fb857] text-white text-[14px] font-bold inline-flex items-center justify-center gap-2 transition-colors"
+                >
+                  <WhatsAppIcon className="h-4 w-4 shrink-0" />
+                  <span>Order on WhatsApp</span>
+                </a>
+              ))}
           </div>
         )}
       </aside>

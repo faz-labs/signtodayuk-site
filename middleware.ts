@@ -44,11 +44,13 @@ export function middleware(request: NextRequest) {
     }
 
     response.headers.set('x-cms-subdomain', 'true');
+    response.headers.set('X-Robots-Tag', 'noindex, nofollow, noarchive');
   } else {
     // Standard storefront domain
     response = NextResponse.next();
     if (pathname.startsWith('/cms')) {
       response.headers.set('x-cms-route', 'true');
+      response.headers.set('X-Robots-Tag', 'noindex, nofollow, noarchive');
     }
   }
 

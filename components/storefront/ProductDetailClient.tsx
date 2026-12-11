@@ -13,10 +13,13 @@ import {
   normalizeMaterialFinishSections,
 } from '@/lib/pricing';
 import { toCdnUrl } from '@/lib/cdn';
+import { normalizeSiteUrl } from '@/lib/siteSettings';
+import { buildWhatsAppOrderUrl } from '@/lib/whatsappOrder';
 import { useCallMe } from './CallMeContext';
 import { useStorefront } from './StorefrontContext';
 import { ProductTile } from './ProductTile';
 import { ProductVideoBlock } from './ProductVideoBlock';
+import { WhatsAppIcon } from './WhatsAppIcon';
 import {
   Calculator,
   Check,
@@ -29,6 +32,7 @@ import {
   Send,
   ShoppingBasket,
   Upload,
+  X,
 } from 'lucide-react';
 
 interface ProductDetailClientProps {
@@ -283,10 +287,34 @@ export function ProductDetailClient({
     );
   }, [filteredVariants, selectedVariantKey]);
 
+  const MAX_DIRECT_PDF_BYTES = 4 * 1024 * 1024;
   const [qty, setQty] = useState<number>(1);
   const [artworkMode, setArtworkMode] = useState<'send_later' | 'upload_now'>('send_later');
+  const [artworkFile, setArtworkFile] = useState<File | null>(null);
   const [artworkFileName, setArtworkFileName] = useState<string>('');
+  const [artworkFileError, setArtworkFileError] = useState<string>('');
   const allowUploadNow = product.artworkSupply !== 'send_later_only';
+
+  const [currentPageUrl, setCurrentPageUrl] = useState<string>(() => {
+    const origin = normalizeSiteUrl(process.env.NEXT_PUBLIC_SITE_URL);
+    const slug = product.slug || product.id;
+    return origin && slug ? `${origin}/product/${encodeURIComponent(slug)}` : '';
+  });
+
+  useEffect(() => {
+    if (typeof window !== 'undefined' && window.location?.href) {
+      setCurrentPageUrl(window.location.href);
+    }
+  }, [product.slug, product.id]);
+
+  const optionLabels = useMemo<Record<string, string>>(() => {
+    const map: Record<string, string> = {};
+    optionGroups.forEach((grp) => {
+      const opt = grp.options.find((o) => o.id === selectedPills[grp.id]);
+      if (opt) map[grp.label] = opt.label;
+    });
+    return map;
+  }, [optionGroups, selectedPills]);
 
   // Instant local calculation + live server POST /api/price verification
   const localPrice = useMemo(() => {
@@ -407,11 +435,70 @@ export function ProductDetailClient({
     setQuoteResult(null);
 
     try {
-      const optionLabels: Record<string, string> = {};
-      optionGroups.forEach((grp) => {
-        const opt = grp.options.find((o) => o.id === selectedPills[grp.id]);
-        if (opt) optionLabels[grp.label] = opt.label;
-      });
+      // If customer selected "Upload Now" on a hardware product, send the actual PDF
+      // through /api/upload-order (4 MB direct upload limit -> S3 + email attachment + CMS inquiry)
+      if (!isMaterial && allowUploadNow && artworkMode === 'upload_now') {
+        if (!artworkFile) {
+          throw new Error(
+            'Please choose your print-ready PDF file (max 4 MB), switch to "Send It Later", or use our WeTransfer upload page for larger files.'
+          );
+        }
+        if (artworkFile.size > MAX_DIRECT_PDF_BYTES) {
+          throw new Error(
+            'Selected PDF exceeds the 4 MB direct upload limit. Please use our WeTransfer upload page instead.'
+          );
+        }
+
+        const specLines: string[] = [];
+        if (activeVariant) specLines.push(`Variant: ${activeVariant.name}`);
+        for (const [label, val] of Object.entries(optionLabels)) {
+          specLines.push(`${label}: ${val}`);
+        }
+        specLines.push(`Artwork Supply: Upload Now (${artworkFile.name})`);
+        if (!hidePrice && serverPriceState.status === 'ok' && serverPriceState.total !== null) {
+          specLines.push(`Website Trade Price: £${serverPriceState.total.toFixed(2)} ex. VAT`);
+        }
+        if (quoteNotes.trim()) {
+          specLines.push(`Customer Notes: ${quoteNotes.trim()}`);
+        }
+
+        const fd = new FormData();
+        fd.set('name', quoteName.trim());
+        fd.set('email', quoteEmail.trim());
+        fd.set('phone', quotePhone.trim());
+        fd.set(
+          'product',
+          activeVariant ? `${product.title} — ${activeVariant.name}` : product.title
+        );
+        fd.set('quantity', String(qty));
+        fd.set('deliveryOption', 'Overnight Courier Delivery');
+        fd.set('urgency', 'Standard Overnight');
+        fd.set('notes', specLines.join('\n'));
+        fd.set('file', artworkFile);
+
+        const uploadRes = await fetch('/api/upload-order', {
+          method: 'POST',
+          body: fd,
+        });
+        const uploadData = await uploadRes.json().catch(() => ({}));
+        if (!uploadRes.ok || !uploadData.success) {
+          throw new Error(uploadData.error || 'Could not upload artwork and submit quote request.');
+        }
+
+        const uploadedName = artworkFile.name;
+        setQuoteResult({
+          ok: true,
+          msg:
+            !hidePrice && serverPriceState.status === 'ok' && serverPriceState.total !== null
+              ? `Quote & artwork (${uploadedName}) submitted! Website Trade Price: £${serverPriceState.total.toFixed(2)} + VAT. We will email you shortly.`
+              : `Quote & artwork (${uploadedName}) submitted! Our trade desk will reply shortly.`,
+        });
+        setQuoteNotes('');
+        setArtworkFile(null);
+        setArtworkFileName('');
+        setArtworkFileError('');
+        return;
+      }
 
       const res = await fetch('/api/inquiries', {
         method: 'POST',
@@ -431,10 +518,7 @@ export function ProductDetailClient({
           selectedOptions: {
             ...optionLabels,
             Quantity: String(qty),
-            'Artwork Supply':
-              artworkMode === 'upload_now'
-                ? `Upload Now${artworkFileName ? ` (${artworkFileName})` : ''}`
-                : 'Send It Later',
+            'Artwork Supply': 'Send It Later',
           },
           ...(activeVariant
             ? {
@@ -501,6 +585,49 @@ export function ProductDetailClient({
     typeof product.pricePerSqm === 'number' && product.pricePerSqm > 0
       ? product.pricePerSqm
       : product.price || 0;
+
+  const uploadViaWeTransferHref = `/quote?tab=upload&product=${encodeURIComponent(
+    activeVariant ? `${product.title} — ${activeVariant.name}` : product.title
+  )}&qty=${qty}`;
+
+  // Rebuild WhatsApp order/quote URLs on every render from latest selection & verified price
+  const currentWhatsappSpecs: Record<string, string> = isMaterial
+    ? {
+        Material: product.title,
+        ...(!hidePrice && matRate > 0 ? { Rate: `£${matRate.toFixed(2)} per m²` } : {}),
+      }
+    : {
+        ...(activeVariant ? { Variant: activeVariant.name } : {}),
+        ...optionLabels,
+        'Artwork Supply':
+          allowUploadNow && artworkMode === 'upload_now'
+            ? `Upload Now${artworkFileName ? ` (${artworkFileName})` : ''}`
+            : 'Send It Later',
+      };
+
+  const useQuoteIntro = isMaterial || hidePrice || serverPriceState.status !== 'ok';
+  const whatsappOrderUrl = buildWhatsAppOrderUrl({
+    whatsapp: settings.whatsapp,
+    businessName: settings.businessName,
+    intro: useQuoteIntro ? 'quote' : 'order',
+    productTitle: product.title,
+    productUrl: currentPageUrl,
+    specs: currentWhatsappSpecs,
+    qty: isMaterial ? undefined : qty,
+    priceExVat: useQuoteIntro ? null : serverPriceState.total,
+  });
+
+  const whatsappSpecialistUrl = buildWhatsAppOrderUrl({
+    whatsapp: settings.whatsapp,
+    businessName: settings.businessName,
+    intro: 'quote',
+    productTitle: product.title,
+    productUrl: currentPageUrl,
+    specs: currentWhatsappSpecs,
+    qty: isMaterial ? undefined : qty,
+    priceExVat: useQuoteIntro ? null : serverPriceState.total,
+    extraNote: 'Custom spec or urgent trade deadline — please connect me with a specialist.',
+  });
 
   /* Reusable Gallery JSX */
   const gallerySection = (
@@ -1150,7 +1277,7 @@ export function ProductDetailClient({
                 </div>
               </div>
 
-              <div className="bg-[var(--price-box)] p-[15px]">
+              <div className="bg-[var(--price-box)] p-[15px] space-y-2.5">
                 {hidePrice ? (
                   <button
                     type="button"
@@ -1168,6 +1295,19 @@ export function ProductDetailClient({
                     <Calculator className="h-5 w-5" />
                     <span>Calculate</span>
                   </button>
+                )}
+
+                {whatsappOrderUrl && (
+                  <a
+                    href={whatsappOrderUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    data-loc="product_whatsapp"
+                    className="w-full h-[46px] rounded-[4px] bg-[#25D366] hover:bg-[#1fb857] text-white text-[15px] font-bold inline-flex items-center justify-center gap-2 transition-colors"
+                  >
+                    <WhatsAppIcon className="h-5 w-5 shrink-0" />
+                    <span>Order on WhatsApp</span>
+                  </a>
                 )}
               </div>
             </div>
@@ -1356,20 +1496,81 @@ export function ProductDetailClient({
                   </div>
 
                   {allowUploadNow && artworkMode === 'upload_now' && (
-                    <div className="p-2.5 rounded-[4px] bg-[var(--choice-row)] border border-[var(--c-primary)]/60 flex items-center justify-between gap-2 text-xs">
-                      <span className="truncate text-[#cccccc]">
-                        {artworkFileName ? `Selected PDF: ${artworkFileName}` : 'Attach your print-ready PDF file:'}
-                      </span>
-                      <label className="inline-flex items-center gap-1 px-2.5 py-1 rounded-[4px] bg-[var(--c-primary)] text-[#13171b] font-bold cursor-pointer shrink-0">
-                        <Upload className="h-3.5 w-3.5" />
-                        <span>Choose PDF</span>
-                        <input
-                          type="file"
-                          accept=".pdf,application/pdf"
-                          className="hidden"
-                          onChange={(e) => setArtworkFileName(e.target.files?.[0]?.name || '')}
-                        />
-                      </label>
+                    <div className="space-y-1.5">
+                      <div className="p-2.5 rounded-[4px] bg-[var(--choice-row)] border border-[var(--c-primary)]/60 flex items-center justify-between gap-2 text-xs">
+                        <div className="min-w-0 flex items-center gap-1.5">
+                          <span className="truncate text-[#cccccc]">
+                            {artworkFile
+                              ? `Selected PDF: ${artworkFile.name} (${formatBytes(artworkFile.size)})`
+                              : 'Attach your print-ready PDF (max 4 MB):'}
+                          </span>
+                          {artworkFile && (
+                            <button
+                              type="button"
+                              aria-label="Remove selected PDF"
+                              onClick={() => {
+                                setArtworkFile(null);
+                                setArtworkFileName('');
+                                setArtworkFileError('');
+                              }}
+                              className="p-0.5 text-[#9aa0a6] hover:text-white cursor-pointer shrink-0"
+                            >
+                              <X className="h-3.5 w-3.5" />
+                            </button>
+                          )}
+                        </div>
+                        <label className="inline-flex items-center gap-1 px-2.5 py-1 rounded-[4px] bg-[var(--c-primary)] text-[#13171b] font-bold cursor-pointer shrink-0">
+                          <Upload className="h-3.5 w-3.5" />
+                          <span>{artworkFile ? 'Change PDF' : 'Choose PDF'}</span>
+                          <input
+                            type="file"
+                            accept=".pdf,application/pdf"
+                            className="hidden"
+                            onChange={(e) => {
+                              const picked = e.target.files?.[0] || null;
+                              setArtworkFileError('');
+                              if (!picked) {
+                                setArtworkFile(null);
+                                setArtworkFileName('');
+                                return;
+                              }
+                              if (picked.size > MAX_DIRECT_PDF_BYTES) {
+                                setArtworkFile(null);
+                                setArtworkFileName('');
+                                setArtworkFileError(
+                                  `"${picked.name}" (${formatBytes(picked.size)}) exceeds the 4 MB direct upload limit. Please upload larger artwork via WeTransfer.`
+                                );
+                                e.target.value = '';
+                                return;
+                              }
+                              setArtworkFile(picked);
+                              setArtworkFileName(picked.name);
+                            }}
+                          />
+                        </label>
+                      </div>
+
+                      {artworkFileError && (
+                        <div className="p-2 rounded-[4px] bg-rose-950/70 border border-rose-500 text-rose-200 text-[11px] font-semibold">
+                          {artworkFileError}{' '}
+                          <Link
+                            href={uploadViaWeTransferHref}
+                            className="underline font-bold text-white"
+                          >
+                            Upload via WeTransfer →
+                          </Link>
+                        </div>
+                      )}
+
+                      <div className="text-[11px] text-[#9aa0a6]">
+                        Direct PDF upload up to 4 MB. Larger print files?{' '}
+                        <Link
+                          href={uploadViaWeTransferHref}
+                          className="text-[var(--c-primary)] hover:underline font-semibold"
+                        >
+                          Upload via WeTransfer
+                        </Link>
+                      </div>
                     </div>
                   )}
                 </div>
@@ -1386,6 +1587,21 @@ export function ProductDetailClient({
                       <Link href={contactHref} className="underline font-bold">
                         Contact Us
                       </Link>
+                      {whatsappOrderUrl && (
+                        <>
+                          {' '}
+                          or{' '}
+                          <a
+                            href={whatsappOrderUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            data-loc="product_whatsapp"
+                            className="underline font-bold"
+                          >
+                            WhatsApp us for a quote
+                          </a>
+                        </>
+                      )}
                       .
                     </div>
                   </div>
@@ -1419,12 +1635,26 @@ export function ProductDetailClient({
                     <span>{primaryActionLabel}</span>
                   </button>
 
-                  <div className="flex justify-center">
+                  {whatsappOrderUrl && (
+                    <a
+                      href={whatsappOrderUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      data-loc="product_whatsapp"
+                      className="w-full h-[46px] rounded-[4px] bg-[#25D366] hover:bg-[#1fb857] text-white text-[15px] font-bold inline-flex items-center justify-center gap-2 transition-colors"
+                    >
+                      <WhatsAppIcon className="h-5 w-5 shrink-0" />
+                      <span>Order on WhatsApp</span>
+                    </a>
+                  )}
+
+                  <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-2 pt-0.5">
                     <button
                       type="button"
                       onClick={() =>
                         openCallMe(product.title, {
                           ...(activeVariant ? { Variant: activeVariant.name } : {}),
+                          ...optionLabels,
                           Quantity: String(qty),
                         })
                       }
@@ -1433,6 +1663,19 @@ export function ProductDetailClient({
                       <PhoneCall className="h-3.5 w-3.5" />
                       <span>Prefer a callback? Request Call Me Back</span>
                     </button>
+
+                    {whatsappSpecialistUrl && (
+                      <a
+                        href={whatsappSpecialistUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        data-loc="product_whatsapp_specialist"
+                        className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#25D366] hover:text-[#3ee67c] transition-colors"
+                      >
+                        <WhatsAppIcon className="h-3.5 w-3.5 shrink-0" />
+                        <span>WhatsApp a specialist</span>
+                      </a>
+                    )}
                   </div>
                 </div>
               )}
@@ -1467,6 +1710,15 @@ export function ProductDetailClient({
                 >
                   {quoteResult.ok && <CheckCircle2 className="h-4 w-4 shrink-0" />}
                   <span>{quoteResult.msg}</span>
+                </div>
+              )}
+              {!isMaterial && allowUploadNow && artworkMode === 'upload_now' && (
+                <div className="p-2 rounded-[4px] bg-[var(--c-secondary-dark)] border border-white/15 text-[11px] text-[#cccccc] flex items-center justify-between gap-2">
+                  <span className="truncate">
+                    {artworkFile
+                      ? `Artwork ready to upload: ${artworkFile.name} (${formatBytes(artworkFile.size)})`
+                      : 'No PDF selected yet — choose a PDF above (max 4 MB) or switch to "Send It Later".'}
+                  </span>
                 </div>
               )}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">

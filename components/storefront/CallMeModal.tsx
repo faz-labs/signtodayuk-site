@@ -5,7 +5,9 @@ import { useCallMe } from './CallMeContext';
 import { useStorefront } from './StorefrontContext';
 import { Modal } from '@/components/ui/Modal';
 import { isPlaceholderValue, sanitizePhoneForHref } from '@/lib/siteSettings';
+import { buildWhatsAppOrderUrl } from '@/lib/whatsappOrder';
 import { trackGenerateLead } from '@/lib/analytics';
+import { WhatsAppIcon } from './WhatsAppIcon';
 import { Phone, CheckCircle2, Mail, User, MessageSquare } from 'lucide-react';
 
 export function CallMeModal() {
@@ -22,6 +24,23 @@ export function CallMeModal() {
 
   const phoneDisplay = !isPlaceholderValue(settings.phone) ? settings.phone : '';
   const phoneHref = sanitizePhoneForHref(settings.phone);
+
+  const postSubmitWhatsAppUrl = submitted
+    ? buildWhatsAppOrderUrl({
+        whatsapp: settings.whatsapp,
+        businessName: settings.businessName,
+        intro: 'quote',
+        productTitle: productContext || 'Trade Callback Request',
+        productUrl: typeof window !== 'undefined' ? window.location.href : undefined,
+        specs: {
+          ...(selectedOptions || {}),
+          ...(name.trim() ? { Name: name.trim() } : {}),
+          ...(phone.trim() ? { Phone: phone.trim() } : {}),
+          ...(email.trim() ? { Email: email.trim() } : {}),
+        },
+        extraNote: details.trim() || 'I just requested a trade callback on the website.',
+      })
+    : '';
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -95,13 +114,27 @@ export function CallMeModal() {
           <p className="text-xs text-slate-600">
             Thank you. Our team has received your callback request and will get in touch shortly.
           </p>
-          <button
-            type="button"
-            onClick={handleClose}
-            className="px-5 py-2 bg-[#ff8a14] text-white text-xs font-bold rounded cursor-pointer"
-          >
-            Done
-          </button>
+          <div className="flex flex-col sm:flex-row items-center justify-center gap-2 pt-1">
+            <button
+              type="button"
+              onClick={handleClose}
+              className="px-5 py-2 bg-[#ff8a14] hover:bg-[#e57606] text-white text-xs font-bold rounded cursor-pointer transition-colors"
+            >
+              Done
+            </button>
+            {postSubmitWhatsAppUrl && (
+              <a
+                href={postSubmitWhatsAppUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                data-loc="callme_whatsapp"
+                className="px-4 py-2 bg-[#25D366] hover:bg-[#1fb857] text-white text-xs font-bold rounded inline-flex items-center gap-1.5 transition-colors"
+              >
+                <WhatsAppIcon className="h-3.5 w-3.5 shrink-0" />
+                <span>Also send these details on WhatsApp</span>
+              </a>
+            )}
+          </div>
         </div>
       ) : (
         <form onSubmit={handleSubmit} className="space-y-3">

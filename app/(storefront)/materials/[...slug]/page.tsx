@@ -2,8 +2,17 @@ import React from 'react';
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { getCategories } from '@/lib/db';
-import { getProductById, getProducts } from '@/lib/db.server';
+import { getProductById, getProducts, getSiteSettingsServer } from '@/lib/db.server';
+import { toCdnUrl, toProductCardSummary } from '@/lib/cdn';
 import { slugify } from '@/lib/utils';
+import {
+  getBreadcrumbSchema,
+  getCollectionPageSchema,
+  getProductSchema,
+  resolveBusinessProfile,
+  stripHtmlForSchema,
+  toAbsoluteUrl,
+} from '@/lib/geo-aeo-schemas';
 import { Product } from '@/lib/types';
 import { CategoryClient } from '@/components/storefront/CategoryClient';
 import { ProductDetailClient } from '@/components/storefront/ProductDetailClient';
@@ -41,12 +50,30 @@ export async function generateMetadata({
   const { slug } = await params;
   const lastSegment = slug[slug.length - 1] || '';
 
-  const categories = await getCategories().catch(() => []);
+  const [categories, settings] = await Promise.all([
+    getCategories().catch(() => []),
+    getSiteSettingsServer().catch(() => undefined),
+  ]);
+  const profile = resolveBusinessProfile(settings);
   const groupCat = findMaterialGroup(categories, lastSegment);
   if (groupCat) {
+    const canonicalPath = `/materials/${encodeURIComponent(groupCat.slug || slugify(groupCat.name))}`;
+    const title = groupCat.metaTitle || `${groupCat.name} | Custom Per-m² Printing London`;
+    const description =
+      stripHtmlForSchema(groupCat.metaDescription || groupCat.description) ||
+      `Custom-printed ${groupCat.name} materials sold per m² in London (75 Green Street, E7 8JF) with store pickup & fast London-wide delivery.`;
     return {
-      title: groupCat.metaTitle || groupCat.name,
-      description: groupCat.metaDescription || groupCat.description || `${groupCat.name} — Sign Today`,
+      title,
+      description: description.slice(0, 165),
+      alternates: { canonical: canonicalPath },
+      openGraph: {
+        title,
+        description: description.slice(0, 165),
+        url: toAbsoluteUrl(canonicalPath),
+        siteName: profile.businessName,
+        locale: 'en_GB',
+        type: 'website',
+      },
     };
   }
 
@@ -54,18 +81,37 @@ export async function generateMetadata({
   if (!product) {
     return { title: 'Material Not Found' };
   }
-  const title = product.seo?.metaTitle || product.title;
-  const description =
-    product.seo?.metaDescription ||
-    product.tagline ||
-    product.strapline ||
-    product.description ||
-    `${product.title} — Sign Today`;
+  const canonicalSlug = product.slug || product.id || lastSegment;
+  const canonicalPath = `/materials/${encodeURIComponent(canonicalSlug)}`;
+  const title = product.seo?.metaTitle || `${product.title} | Custom Per-m² Printing London`;
+  const rawDesc =
+    stripHtmlForSchema(product.seo?.metaDescription) ||
+    stripHtmlForSchema(product.tagline || product.strapline || product.description);
+  const description = rawDesc
+    ? `${rawDesc} Store pickup at 75 Green Street, London E7 8JF & fast London delivery.`
+    : `Custom-sized ${product.title} printed by ${profile.businessName} at 75 Green Street, London E7 8JF with instant per-m² calculator, store pickup & fast London delivery.`;
   const ogImg = product.seo?.ogImage || product.tileImageUrl || product.imageUrl;
+  const ogAbsImg = ogImg ? toAbsoluteUrl(toCdnUrl(ogImg)) : '';
+
   return {
     title,
-    description,
-    ...(ogImg ? { openGraph: { images: [{ url: ogImg }] } } : {}),
+    description: description.slice(0, 165),
+    alternates: { canonical: canonicalPath },
+    openGraph: {
+      title,
+      description: description.slice(0, 165),
+      url: toAbsoluteUrl(canonicalPath),
+      siteName: profile.businessName,
+      locale: 'en_GB',
+      type: 'website',
+      ...(ogAbsImg ? { images: [{ url: ogAbsImg, alt: product.title }] } : {}),
+    },
+    twitter: {
+      card: 'summary_large_image',
+      title,
+      description: description.slice(0, 165),
+      ...(ogAbsImg ? { images: [ogAbsImg] } : {}),
+    },
   };
 }
 
@@ -77,10 +123,13 @@ export default async function MaterialDetailOrGroupPage({
   const { slug } = await params;
   const lastSegment = slug[slug.length - 1] || '';
 
-  const [categories, allProducts] = await Promise.all([
+  const [categories, allProducts, settings] = await Promise.all([
     getCategories().catch(() => []),
     getProducts().catch(() => []),
+    getSiteSettingsServer().catch(() => undefined),
   ]);
+
+  const slimCatalog = allProducts.map(toProductCardSummary);
 
   const groupCat = findMaterialGroup(categories, lastSegment);
   if (groupCat) {
@@ -94,7 +143,7 @@ export default async function MaterialDetailOrGroupPage({
         .map((c) => c.name.toLowerCase())
     );
 
-    const groupProducts = allProducts.filter((p) => {
+    const groupProducts = slimCatalog.filter((p) => {
       const pCat = p.category.toLowerCase();
       return (
         pCat === groupCat.name.toLowerCase() ||
@@ -103,13 +152,40 @@ export default async function MaterialDetailOrGroupPage({
       );
     });
 
+    const canonicalPath = `/materials/${encodeURIComponent(groupCat.slug || slugify(groupCat.name))}`;
+    const groupGraph = {
+      '@context': 'https://schema.org',
+      '@graph': [
+        getCollectionPageSchema({
+          name: groupCat.name,
+          description:
+            groupCat.metaDescription ||
+            groupCat.description ||
+            `${groupCat.name} custom printed materials with store pickup at 75 Green Street, London E7 8JF and fast London delivery.`,
+          path: canonicalPath,
+          products: groupProducts,
+        }),
+        getBreadcrumbSchema([
+          { name: 'Home', path: '/' },
+          { name: 'Materials', path: '/materials' },
+          { name: groupCat.name, path: canonicalPath },
+        ]),
+      ],
+    };
+
     return (
-      <CategoryClient
-        categoryName={groupCat.name}
-        categoryMeta={groupCat}
-        parentCategory={parentCat}
-        products={groupProducts}
-      />
+      <>
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(groupGraph) }}
+        />
+        <CategoryClient
+          categoryName={groupCat.name}
+          categoryMeta={groupCat}
+          parentCategory={parentCat}
+          products={groupProducts}
+        />
+      </>
     );
   }
 
@@ -119,40 +195,45 @@ export default async function MaterialDetailOrGroupPage({
   }
 
   const altIds = new Set(product.alternatives?.productIds || []);
-  const altProducts = allProducts.filter(
+  const altProducts = slimCatalog.filter(
     (p) => (p.id && altIds.has(p.id)) || altIds.has(p.slug)
   );
+  const referencedIds = new Set<string>(
+    (product.sections || []).flatMap((s) => s.productIds || [])
+  );
+  const slimReferencedProducts =
+    referencedIds.size > 0
+      ? slimCatalog.filter(
+          (p) => (p.id && referencedIds.has(p.id)) || referencedIds.has(p.slug)
+        )
+      : [];
 
-  const isQuoteOnly = Boolean(product.hidePrice || product.hidePriceTable);
-  const perSqm = product.pricePerSqm || product.price || 0;
-  const jsonLd: Record<string, unknown> = {
+  const canonicalSlug = product.slug || product.id || lastSegment;
+  const canonicalPath = `/materials/${encodeURIComponent(canonicalSlug)}`;
+
+  const materialGraph = {
     '@context': 'https://schema.org',
-    '@type': 'Product',
-    name: product.title,
-    description: product.description || product.tagline || '',
-    ...(product.imageUrl ? { image: product.imageUrl } : {}),
-    ...(!isQuoteOnly && perSqm > 0
-      ? {
-          offers: {
-            '@type': 'Offer',
-            priceCurrency: 'GBP',
-            price: perSqm.toFixed(2),
-          },
-        }
-      : {}),
+    '@graph': [
+      getProductSchema(product, settings, canonicalPath),
+      getBreadcrumbSchema([
+        { name: 'Home', path: '/' },
+        { name: 'Materials', path: '/materials' },
+        { name: product.title, path: canonicalPath },
+      ]),
+    ],
   };
 
   return (
     <>
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(materialGraph) }}
       />
       <ProductDetailClient
         product={product}
-        relatedProducts={pickRelatedMaterials(product, allProducts)}
+        relatedProducts={pickRelatedMaterials(product, slimCatalog)}
         alternativeProducts={altProducts}
-        allProducts={allProducts}
+        allProducts={slimReferencedProducts}
         forceMaterialView={true}
       />
     </>

@@ -1,8 +1,16 @@
 import React from 'react';
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
-import { getProductById, getProducts } from '@/lib/db.server';
+import { getProductById, getProducts, getSiteSettingsServer } from '@/lib/db.server';
 import { toCdnUrl, toProductCardSummary } from '@/lib/cdn';
+import { slugify } from '@/lib/utils';
+import {
+  getBreadcrumbSchema,
+  getProductSchema,
+  resolveBusinessProfile,
+  stripHtmlForSchema,
+  toAbsoluteUrl,
+} from '@/lib/geo-aeo-schemas';
 import { Product } from '@/lib/types';
 import { ProductDetailClient } from '@/components/storefront/ProductDetailClient';
 
@@ -44,22 +52,46 @@ export async function generateMetadata({
   params: Promise<{ id: string }>;
 }): Promise<Metadata> {
   const { id } = await params;
-  const product = await getProductById(id).catch(() => null);
+  const [product, settings] = await Promise.all([
+    getProductById(id).catch(() => null),
+    getSiteSettingsServer().catch(() => undefined),
+  ]);
   if (!product) {
     return { title: 'Product Not Found' };
   }
-  const title = product.seo?.metaTitle || product.title;
-  const description =
-    product.seo?.metaDescription ||
-    product.tagline ||
-    product.strapline ||
-    product.description ||
-    `${product.title} — Sign Today`;
-  const ogImg = toCdnUrl(product.seo?.ogImage || product.tileImageUrl || product.imageUrl);
+
+  const profile = resolveBusinessProfile(settings);
+  const canonicalSlug = product.slug || product.id || id;
+  const canonicalPath = `/product/${encodeURIComponent(canonicalSlug)}`;
+  const title = product.seo?.metaTitle || `${product.title} | London Printing & Fast Delivery`;
+  const rawDesc =
+    stripHtmlForSchema(product.seo?.metaDescription) ||
+    stripHtmlForSchema(product.tagline || product.strapline || product.description);
+  const description = rawDesc
+    ? `${rawDesc} Fast London delivery & store pickup at 75 Green Street, London E7 8JF.`
+    : `Order ${product.title} from ${profile.businessName} (75 Green Street, London E7 8JF). Trade pricing, fast delivery across all of London & in-store pickup.`;
+  const ogImg = product.seo?.ogImage || product.tileImageUrl || product.imageUrl;
+  const ogAbsImg = ogImg ? toAbsoluteUrl(toCdnUrl(ogImg)) : '';
+
   return {
     title,
-    description,
-    ...(ogImg ? { openGraph: { images: [{ url: ogImg }] } } : {}),
+    description: description.slice(0, 165),
+    alternates: { canonical: canonicalPath },
+    openGraph: {
+      title,
+      description: description.slice(0, 165),
+      url: toAbsoluteUrl(canonicalPath),
+      type: 'website',
+      locale: 'en_GB',
+      siteName: profile.businessName,
+      ...(ogAbsImg ? { images: [{ url: ogAbsImg, alt: product.title }] } : {}),
+    },
+    twitter: {
+      card: 'summary_large_image',
+      title,
+      description: description.slice(0, 165),
+      ...(ogAbsImg ? { images: [ogAbsImg] } : {}),
+    },
   };
 }
 
@@ -69,39 +101,36 @@ export default async function ProductDetailPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  const [product, allProducts] = await Promise.all([
+  const [product, allProducts, settings] = await Promise.all([
     getProductById(id).catch(() => null),
     getProducts().catch(() => []),
+    getSiteSettingsServer().catch(() => undefined),
   ]);
 
   if (!product) {
     notFound();
   }
 
-  const isQuoteOnly = Boolean(product.hidePrice || product.hidePriceTable);
-  const activePrices = (product.variants || [])
-    .filter((v) => v.isActive !== false && typeof v.priceGbp === 'number' && v.priceGbp > 0)
-    .map((v) => v.priceGbp);
-  const lowPrice =
-    activePrices.length > 0
-      ? Math.min(...activePrices)
-      : product.basePrice || product.pricePerSqm || product.price || 0;
+  const canonicalSlug = product.slug || product.id || id;
+  const canonicalPath = `/product/${encodeURIComponent(canonicalSlug)}`;
 
-  const jsonLd: Record<string, unknown> = {
+  const productGraph = {
     '@context': 'https://schema.org',
-    '@type': 'Product',
-    name: product.title,
-    description: product.description || product.tagline || '',
-    ...(product.imageUrl ? { image: toCdnUrl(product.imageUrl) } : {}),
-    ...(!isQuoteOnly && lowPrice > 0
-      ? {
-          offers: {
-            '@type': 'Offer',
-            priceCurrency: 'GBP',
-            price: lowPrice.toFixed(2),
-          },
-        }
-      : {}),
+    '@graph': [
+      getProductSchema(product, settings, canonicalPath),
+      getBreadcrumbSchema([
+        { name: 'Home', path: '/' },
+        ...(product.category
+          ? [
+              {
+                name: product.category,
+                path: `/category/${encodeURIComponent(slugify(product.category))}`,
+              },
+            ]
+          : []),
+        { name: product.title, path: canonicalPath },
+      ]),
+    ],
   };
 
   // Slim catalog summaries for related/alternatives/replacements so Vercel RSC payload stays tiny
@@ -120,7 +149,7 @@ export default async function ProductDetailPage({
     <>
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(productGraph) }}
       />
       <ProductDetailClient
         product={product}

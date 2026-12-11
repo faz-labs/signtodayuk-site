@@ -2,18 +2,31 @@ import React from 'react';
 import Link from 'next/link';
 import type { Metadata } from 'next';
 import { getBlogPostsServer } from '@/lib/db.server';
+import { toCdnUrl } from '@/lib/cdn';
+import { getBreadcrumbSchema } from '@/lib/geo-aeo-schemas';
 
 export const revalidate = 60;
 
 export const metadata: Metadata = {
-  title: 'Blog',
+  title: 'Blog & Signage Guides | Sign Today London (E7 8JF)',
+  description:
+    'Large-format printing tips, banner finishing guides, and London trade signage news from Sign Today at 75 Green Street, London E7 8JF.',
+  alternates: { canonical: '/blog' },
 };
 
 export default async function BlogIndexPage() {
   const posts = await getBlogPostsServer(false).catch(() => []);
+  const breadcrumbJsonLd = getBreadcrumbSchema([
+    { name: 'Home', path: '/' },
+    { name: 'Blog', path: '/blog' },
+  ]);
 
   return (
     <div className="space-y-8">
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbJsonLd) }}
+      />
       <div className="space-y-1">
         <div className="vb-eyebrow">NEWS &amp; INSIGHTS</div>
         <h1 className="text-[28px] font-bold text-white">From Our Blog</h1>
@@ -34,8 +47,10 @@ export default async function BlogIndexPage() {
               {post.coverUrl && (
                 <div className="aspect-[16/9] w-full bg-[var(--bg-card-2)] overflow-hidden">
                   <img
-                    src={post.coverUrl}
+                    src={toCdnUrl(post.coverUrl)}
                     alt={post.title}
+                    loading="lazy"
+                    decoding="async"
                     className="h-full w-full object-cover group-hover:scale-105 transition-transform duration-300"
                   />
                 </div>

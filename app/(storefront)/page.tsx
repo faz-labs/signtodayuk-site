@@ -5,7 +5,8 @@ import {
   getLandingSections,
   getProducts,
 } from '@/lib/db';
-import { getNavigationServer, getSiteSettingsServer } from '@/lib/db.server';
+import { getFaqsServer, getNavigationServer, getSiteSettingsServer } from '@/lib/db.server';
+import { getFaqSchema, mergeAeoFaqs } from '@/lib/geo-aeo-schemas';
 import { toCdnUrl } from '@/lib/cdn';
 import { slugify } from '@/lib/utils';
 import { DynamicSection, Product } from '@/lib/types';
@@ -85,16 +86,23 @@ function getBandBgClass(band?: DynamicSection['band']): string {
 }
 
 export default async function StorefrontHomePage() {
-  const [sections, products, categories, navigation, settings] = await Promise.all([
+  const [sections, products, categories, navigation, settings, cmsFaqs] = await Promise.all([
     getLandingSections().catch(() => []),
     getProducts().catch(() => []),
     getCategories().catch(() => []),
     getNavigationServer().catch(() => []),
     getSiteSettingsServer().catch(() => undefined),
+    getFaqsServer(false).catch(() => []),
   ]);
 
   const resolvedSettings =
     settings || (await import('@/lib/siteSettings')).DEFAULT_SITE_SETTINGS;
+
+  const homepageAeoFaqs = mergeAeoFaqs(
+    (cmsFaqs || []).map((f) => ({ question: f.question, answer: f.answerHtml || '' })),
+    resolvedSettings
+  );
+  const homepageFaqJsonLd = homepageAeoFaqs.length > 0 ? getFaqSchema(homepageAeoFaqs) : null;
 
   const activeSections = (sections || [])
     .filter((s) => s && s.isActive !== false && isWithinSchedule(s))
@@ -171,6 +179,12 @@ export default async function StorefrontHomePage() {
 
     return (
       <div className="-mt-5">
+        {homepageFaqJsonLd && (
+          <script
+            type="application/ld+json"
+            dangerouslySetInnerHTML={{ __html: JSON.stringify(homepageFaqJsonLd) }}
+          />
+        )}
         {/* 1. Full-bleed Hero */}
         <section className="vb-full-bleed relative min-h-[380px] sm:min-h-[450px] bg-gradient-to-r from-[#13171b] via-[#242b33] to-[#2c3540] flex items-center">
           <div className="w-full max-w-[1520px] mx-auto px-4 sm:px-6 lg:px-8 py-12">
@@ -283,6 +297,12 @@ export default async function StorefrontHomePage() {
 
   return (
     <div className={firstIsHero ? '-mt-5' : ''}>
+      {homepageFaqJsonLd && (
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(homepageFaqJsonLd) }}
+        />
+      )}
       {activeSections.map((section, idx) => {
         const key = section.id || `${section.type}-${idx}`;
         const eyebrow = section.eyebrow;

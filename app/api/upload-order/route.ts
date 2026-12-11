@@ -212,6 +212,9 @@ export async function POST(req: NextRequest) {
     // 1. Record inquiry in Firestore via Admin SDK for CMS Leads & Quotes Inbox
     let inquiryId: string | undefined;
     let dbError: string | undefined;
+    const isDirectFileUpload = !weTransferUrl && Boolean(fileName || uploadedFileUrl);
+    const artworkLabel = isDirectFileUpload ? 'Uploaded Artwork' : 'WeTransfer Link';
+    const artworkRef = normalizedLink || fileName || 'Attached via email';
     try {
       const dbRes = await submitInquiry({
         type: 'quote',
@@ -219,8 +222,8 @@ export async function POST(req: NextRequest) {
         email,
         phone,
         productTitle: product,
-        productContext: `WeTransfer Order: ${product} (${quantity} units)`,
-        details: `WeTransfer Link: ${normalizedLink}\nCustomer Email: ${email}\nCustomer Phone: ${phone}\nItem: ${product}\nQuantity: ${quantity}\nDelivery/Collection: ${deliveryOption || 'Overnight Courier'}\nUrgency: ${urgency || 'Standard'}\nNotes: ${notes || 'None'}`,
+        productContext: `${isDirectFileUpload ? 'Artwork Upload Order' : 'WeTransfer Order'}: ${product} (${quantity} units)`,
+        details: `${artworkLabel}: ${artworkRef}\nCustomer Email: ${email}\nCustomer Phone: ${phone}\nItem: ${product}\nQuantity: ${quantity}\nDelivery/Collection: ${deliveryOption || 'Overnight Courier'}\nUrgency: ${urgency || 'Standard'}\nNotes: ${notes || 'None'}`,
         status: 'pending',
       });
       inquiryId = dbRes.id;
@@ -269,7 +272,9 @@ export async function POST(req: NextRequest) {
       emailError: emailRes.error || null,
       weTransferUrl: normalizedLink,
       fileUrl: normalizedLink,
-      message: 'Your print order and WeTransfer artwork link have been sent to our team!',
+      message: isDirectFileUpload
+        ? 'Your print order and artwork file have been sent to our team!'
+        : 'Your print order and WeTransfer artwork link have been sent to our team!',
     });
   } catch (error: any) {
     console.error('Upload order error:', error);

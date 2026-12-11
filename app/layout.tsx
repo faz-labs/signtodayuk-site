@@ -4,13 +4,17 @@ import Script from 'next/script';
 import './globals.css';
 import { ScrollToTop } from '@/components/providers/ScrollToTop';
 import { TrackClicks } from '@/components/providers/TrackClicks';
+import { getCategories, getReviews } from '@/lib/db';
 import { getSiteSettingsServer } from '@/lib/db.server';
 import { getCloudFrontOrigin, toCdnUrl } from '@/lib/cdn';
-import { isPlaceholderValue, normalizeSiteUrl } from '@/lib/siteSettings';
+import { isPlaceholderValue } from '@/lib/siteSettings';
 import {
   getGlobalOrganizationSchema,
   getGlobalWebSiteSchema,
   getLocalBusinessSchema,
+  resolveBusinessProfile,
+  resolvePublicSiteUrl,
+  toAbsoluteUrl,
 } from '@/lib/geo-aeo-schemas';
 
 const openSans = Open_Sans({
@@ -27,30 +31,59 @@ export const viewport: Viewport = {
 };
 
 export async function generateMetadata(): Promise<Metadata> {
-  const settings = await getSiteSettingsServer().catch(() => null);
-  const siteUrl = normalizeSiteUrl(process.env.NEXT_PUBLIC_SITE_URL);
-  const title = settings?.seo?.metaTitle || 'Sign Today | Trade Large-Format Signage & Banners';
-  const description =
-    settings?.seo?.metaDescription ||
-    'Trade large-format printing: PVC banners, mesh banners, roller banners, exhibition displays, flags, and rigid signage.';
+  const settings = await getSiteSettingsServer().catch(() => undefined);
+  const siteUrl = resolvePublicSiteUrl();
+  const profile = resolveBusinessProfile(settings);
+  const ogImage = profile.logoUrl ? toAbsoluteUrl(profile.logoUrl) : '';
 
   return {
-    ...(siteUrl ? { metadataBase: new URL(siteUrl) } : {}),
+    metadataBase: new URL(siteUrl),
     title: {
-      default: title,
-      template: `%s | ${settings?.businessName || 'Sign Today'}`,
+      default: profile.metaTitle,
+      template: `%s | ${profile.businessName}`,
     },
-    description,
+    description: profile.metaDescription,
+    keywords: profile.keywords,
+    authors: [{ name: profile.businessName, url: siteUrl }],
+    creator: profile.businessName,
+    publisher: profile.businessName,
+    alternates: {
+      canonical: '/',
+    },
+    robots: {
+      index: true,
+      follow: true,
+      googleBot: {
+        index: true,
+        follow: true,
+        'max-image-preview': 'large',
+        'max-snippet': -1,
+        'max-video-preview': -1,
+      },
+    },
     ...(settings?.faviconUrl && !isPlaceholderValue(settings.faviconUrl)
       ? { icons: { icon: toCdnUrl(settings.faviconUrl) } }
       : {}),
     openGraph: {
-      title,
-      description,
-      ...(siteUrl ? { url: siteUrl } : {}),
-      siteName: settings?.businessName || 'Sign Today',
+      title: profile.metaTitle,
+      description: profile.metaDescription,
+      url: siteUrl,
+      siteName: profile.businessName,
       locale: 'en_GB',
       type: 'website',
+      ...(ogImage ? { images: [{ url: ogImage, alt: profile.businessName }] } : {}),
+    },
+    twitter: {
+      card: 'summary_large_image',
+      title: profile.metaTitle,
+      description: profile.metaDescription,
+      ...(ogImage ? { images: [ogImage] } : {}),
+    },
+    other: {
+      'geo.region': 'GB-LND',
+      'geo.placename': `${profile.addressLocality}, ${profile.postalCode}`,
+      'geo.position': `${profile.geoLat};${profile.geoLng}`,
+      ICBM: `${profile.geoLat}, ${profile.geoLng}`,
     },
   };
 }
@@ -60,7 +93,12 @@ export default async function RootLayout({
 }: {
   children: React.ReactNode;
 }) {
-  const settings = await getSiteSettingsServer().catch(() => undefined);
+  const [settings, reviews, categories] = await Promise.all([
+    getSiteSettingsServer().catch(() => undefined),
+    getReviews().catch(() => []),
+    getCategories().catch(() => []),
+  ]);
+
   const ga4Id = (process.env.NEXT_PUBLIC_GA4_ID || '').trim();
   const adsId = (process.env.NEXT_PUBLIC_GOOGLE_ADS_ID || '').trim();
   const gtmId = (process.env.NEXT_PUBLIC_GTM_ID || '').trim();
@@ -72,7 +110,7 @@ export default async function RootLayout({
     '@graph': [
       getGlobalOrganizationSchema(settings),
       getGlobalWebSiteSchema(settings),
-      getLocalBusinessSchema(settings),
+      getLocalBusinessSchema(settings, { reviews, categories }),
     ],
   };
 
@@ -81,6 +119,18 @@ export default async function RootLayout({
   return (
     <html lang="en-GB" className={`${openSans.variable} ${openSans.className}`}>
       <head>
+        <link
+          rel="alternate"
+          type="text/plain"
+          href="/llms.txt"
+          title="Sign Today AI Directory (llms.txt)"
+        />
+        <link
+          rel="alternate"
+          type="text/plain"
+          href="/llms-full.txt"
+          title="Sign Today Full AI Knowledge Base (llms-full.txt)"
+        />
         {cdnOrigin && (
           <>
             <link rel="preconnect" href={cdnOrigin} crossOrigin="anonymous" />

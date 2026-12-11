@@ -1,11 +1,15 @@
-﻿'use client';
+'use client';
 
 import React, { Suspense, useEffect, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { trackGenerateLead } from '@/lib/analytics';
+import { buildWhatsAppOrderUrl } from '@/lib/whatsappOrder';
+import { useStorefront } from '@/components/storefront/StorefrontContext';
+import { WhatsAppIcon } from '@/components/storefront/WhatsAppIcon';
 import { CheckCircle2, FileUp, FileText } from 'lucide-react';
 
 function QuotePageInner() {
+  const { settings } = useStorefront();
   const searchParams = useSearchParams();
   const initialTab = searchParams.get('tab') === 'upload' ? 'upload' : 'quote';
 
@@ -156,18 +160,57 @@ function QuotePageInner() {
   };
 
   if (submittedMsg) {
+    const parsedQty = Number.parseInt(quantity.trim(), 10);
+    const hasNumericQty = /^\d+$/.test(quantity.trim()) && Number.isFinite(parsedQty) && parsedQty > 0;
+    const postSubmitWhatsAppUrl = buildWhatsAppOrderUrl({
+      whatsapp: settings.whatsapp,
+      businessName: settings.businessName,
+      intro: 'quote',
+      productTitle: product.trim() || 'Trade Quote Request',
+      productUrl: typeof window !== 'undefined' ? window.location.href : undefined,
+      specs: {
+        ...(!hasNumericQty && quantity.trim() ? { Quantity: quantity.trim() } : {}),
+        Delivery: deliveryOption,
+        Turnaround: urgency,
+        ...(activeTab === 'upload' && weTransferUrl.trim()
+          ? { 'Artwork Link': weTransferUrl.trim() }
+          : {}),
+        ...(activeTab === 'upload' && selectedFile?.name
+          ? { 'Artwork File': selectedFile.name }
+          : {}),
+        ...(name.trim() ? { Name: name.trim() } : {}),
+        ...(phone.trim() ? { Phone: phone.trim() } : {}),
+      },
+      qty: hasNumericQty ? parsedQty : undefined,
+      extraNote: notes.trim() || undefined,
+    });
+
     return (
       <div className="bg-[var(--bg-card-2)] border border-white/10 p-8 text-center space-y-4">
         <CheckCircle2 className="h-12 w-12 text-[var(--success)] mx-auto" />
         <h1 className="text-2xl sm:text-3xl font-black text-white">Submission Received</h1>
         <p className="text-xs text-[var(--text-muted)] max-w-md mx-auto">{submittedMsg}</p>
-        <button
-          type="button"
-          onClick={() => setSubmittedMsg('')}
-          className="px-5 py-2 bg-[var(--accent)] text-white text-xs font-bold rounded-xs cursor-pointer"
-        >
-          Submit Another Request
-        </button>
+        <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
+          <button
+            type="button"
+            onClick={() => setSubmittedMsg('')}
+            className="px-5 py-2.5 bg-[var(--accent)] text-white text-xs font-bold rounded-xs cursor-pointer"
+          >
+            Submit Another Request
+          </button>
+          {postSubmitWhatsAppUrl && (
+            <a
+              href={postSubmitWhatsAppUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              data-loc="quote_page_whatsapp"
+              className="px-5 py-2.5 bg-[#25D366] hover:bg-[#1fb857] text-white text-xs font-bold rounded-xs inline-flex items-center gap-2 transition-colors"
+            >
+              <WhatsAppIcon className="h-4 w-4 shrink-0" />
+              <span>Also send these details on WhatsApp</span>
+            </a>
+          )}
+        </div>
       </div>
     );
   }

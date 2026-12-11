@@ -1,16 +1,23 @@
 import React from 'react';
 import type { Metadata } from 'next';
 import { getSiteSettingsServer } from '@/lib/db.server';
-import { isPlaceholderValue, sanitizePhoneForHref } from '@/lib/siteSettings';
+import { sanitizePhoneForHref } from '@/lib/siteSettings';
 import { isStoreOpenLondon } from '@/lib/turnaround';
+import {
+  getBreadcrumbSchema,
+  resolveBusinessProfile,
+  toAbsoluteUrl,
+} from '@/lib/geo-aeo-schemas';
 import { ContactForm } from '@/components/storefront/ContactForm';
 import { ContactMapClient } from '@/components/storefront/ContactMapClient';
 
 export const revalidate = 300;
 
 export const metadata: Metadata = {
-  title: 'Contact Us',
-  description: 'Contact the Sign Today trade desk for quotes, artwork assistance, and delivery enquiries.',
+  title: 'Contact Us | 75 Green Street, London E7 8JF — Store Pickup & Fast London Delivery',
+  description:
+    'Visit Sign Today at 75 Green Street, London E7 8JF for store pickup or contact our London trade desk for fast banner & signage delivery across all of London.',
+  alternates: { canonical: '/contact-us' },
 };
 
 export default async function ContactUsPage({
@@ -25,28 +32,43 @@ export default async function ContactUsPage({
 
   const resolvedSettings =
     settings || (await import('@/lib/siteSettings')).DEFAULT_SITE_SETTINGS;
+  const profile = resolveBusinessProfile(resolvedSettings);
   const openStatus = isStoreOpenLondon(
     resolvedSettings.openingHours,
     new Date(),
     resolvedSettings.bankHolidays
   );
 
-  const phoneDisplay = !isPlaceholderValue(resolvedSettings.phone) ? resolvedSettings.phone : '';
+  const phoneDisplay = profile.phone;
   const phoneHref = sanitizePhoneForHref(resolvedSettings.phone);
-  const addressDisplay = !isPlaceholderValue(resolvedSettings.address)
-    ? resolvedSettings.address
-    : '';
-  const salesEmail = !isPlaceholderValue(resolvedSettings.emails?.sales)
-    ? resolvedSettings.emails.sales
-    : '';
-  const artworkEmail = !isPlaceholderValue(resolvedSettings.emails?.artwork)
-    ? resolvedSettings.emails.artwork
-    : '';
-  const geoLat = resolvedSettings.seo?.geoLat || '';
-  const geoLng = resolvedSettings.seo?.geoLng || '';
+  const addressDisplay = profile.addressDisplay;
+  const salesEmail = profile.salesEmail;
+  const artworkEmail = profile.artworkEmail;
+  const geoLat = String(profile.geoLat);
+  const geoLng = String(profile.geoLng);
+
+  const contactGraph = {
+    '@context': 'https://schema.org',
+    '@graph': [
+      {
+        '@type': 'ContactPage',
+        name: `Contact ${profile.businessName}`,
+        url: toAbsoluteUrl('/contact-us'),
+        mainEntity: { '@id': `${toAbsoluteUrl('/')}#business` },
+      },
+      getBreadcrumbSchema([
+        { name: 'Home', path: '/' },
+        { name: 'Contact Us', path: '/contact-us' },
+      ]),
+    ],
+  };
 
   return (
     <div className="space-y-6">
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(contactGraph) }}
+      />
       <div className="flex flex-wrap items-center justify-between gap-3 vb-heading-rule">
         <h1 className="text-2xl font-bold text-white">Contact Us</h1>
         {(resolvedSettings.openingHours || []).length > 0 && (
@@ -66,7 +88,9 @@ export default async function ContactUsPage({
         {/* Left Column: Status, Email, Address, Phone, Open Hours table, Coordinates (Spec A8) */}
         <div className="lg:col-span-5 space-y-5">
           <div className="bg-[var(--bg-panel)] border border-white/10 p-5 space-y-3 text-xs">
-            <h2 className="text-xl font-bold text-white vb-heading-rule">Trade Desk Details</h2>
+            <h2 className="text-xl font-bold text-white vb-heading-rule">
+              Trade Desk &amp; Store Pickup
+            </h2>
 
             {salesEmail && (
               <div>
@@ -101,12 +125,19 @@ export default async function ContactUsPage({
 
             {addressDisplay && (
               <div>
-                <span className="text-[var(--text-muted)] block">Address</span>
+                <span className="text-[var(--text-muted)] block">
+                  Store Pickup &amp; Print Hub Address
+                </span>
                 <p className="text-[var(--text-soft)] font-semibold whitespace-pre-line">
                   {addressDisplay}
                 </p>
               </div>
             )}
+
+            <div>
+              <span className="text-[var(--text-muted)] block">Delivery &amp; Collection</span>
+              <p className="text-[var(--text-soft)] leading-relaxed">{profile.serviceArea}</p>
+            </div>
 
             {geoLat && geoLng && (
               <div>
@@ -149,7 +180,8 @@ export default async function ContactUsPage({
               </table>
             ) : (
               <p className="text-[var(--text-muted)]">
-                Configure opening hours in CMS &rarr; Settings.
+                Fast trade ordering available online and via WhatsApp. Contact us for same-day
+                collection hours at 75 Green Street, London E7 8JF.
               </p>
             )}
           </div>

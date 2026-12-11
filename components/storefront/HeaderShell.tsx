@@ -43,6 +43,15 @@ export function HeaderShell({
   const [hoveredNavId, setHoveredNavId] = useState<string | null>(null);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [expandedMobileId, setExpandedMobileId] = useState<string | null>(null);
+  const [isSticky, setIsSticky] = useState(false);
+
+  // Track sticky state so navbar logo appears in the sticky nav bar once scrolled past header
+  useEffect(() => {
+    const onScroll = () => setIsSticky(window.scrollY > 96);
+    onScroll();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
 
   // Header live search state
   const [searchQuery, setSearchQuery] = useState('');
@@ -525,8 +534,23 @@ export function HeaderShell({
       >
         <div className="max-w-[1520px] mx-auto px-4 sm:px-6 lg:px-8">
           <div className="hidden min-[900px]:flex items-center justify-between text-[13px] min-h-[38px]">
-            {/* Left items */}
+            {/* Left items (with compact navbar logo when scrolled into sticky state) */}
             <div className="flex items-center flex-wrap">
+              {isSticky && settings.logoUrl && !isPlaceholderValue(settings.logoUrl) && (
+                <Link
+                  href="/"
+                  aria-label={settings.businessName || 'Sign Today'}
+                  className="shrink-0 mr-3 py-1 flex items-center"
+                >
+                  <img
+                    src={toCdnUrl(settings.logoUrl)}
+                    alt={settings.businessName || 'Sign Today'}
+                    loading="eager"
+                    decoding="async"
+                    className="h-7 w-auto object-contain"
+                  />
+                </Link>
+              )}
               {leftItems.map((item) => {
                 const active = isNavItemActive(item) || hoveredNavId === item.id;
                 const hasMenu =
@@ -616,6 +640,21 @@ export function HeaderShell({
 
           {/* Mobile compact bar inside sticky nav */}
           <div className="flex min-[900px]:hidden items-center justify-between py-1.5 gap-2">
+            {isSticky && settings.logoUrl && !isPlaceholderValue(settings.logoUrl) && (
+              <Link
+                href="/"
+                aria-label={settings.businessName || 'Sign Today'}
+                className="shrink-0 flex items-center"
+              >
+                <img
+                  src={toCdnUrl(settings.logoUrl)}
+                  alt={settings.businessName || 'Sign Today'}
+                  loading="eager"
+                  decoding="async"
+                  className="h-6 w-auto object-contain"
+                />
+              </Link>
+            )}
             <button
               type="button"
               onClick={() => openCalculator()}

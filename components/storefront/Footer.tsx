@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { BlogPost, SiteSettings } from '@/lib/types';
 import { toCdnUrl } from '@/lib/cdn';
 import { isPlaceholderValue, sanitizePhoneForHref } from '@/lib/siteSettings';
+import { resolveBusinessProfile } from '@/lib/geo-aeo-schemas';
 import { isStoreOpenLondon } from '@/lib/turnaround';
 
 interface FooterProps {
@@ -57,12 +58,15 @@ export function Footer({ settings, latestPost }: FooterProps) {
   const currentYear = new Date().getFullYear();
   const openStatus = isStoreOpenLondon(settings.openingHours, new Date(), settings.bankHolidays);
 
+  const profile = resolveBusinessProfile(settings);
   const phoneDisplay = !isPlaceholderValue(settings.phone) ? settings.phone : '';
   const phoneHref = sanitizePhoneForHref(settings.phone);
   const salesEmail = !isPlaceholderValue(settings.emails?.sales) ? settings.emails.sales : '';
-  const addressDisplay = !isPlaceholderValue(settings.address) ? settings.address : '';
+  const addressDisplay = profile.addressDisplay;
   const footerLogo = toCdnUrl(
-    (settings.logoFooterUrl && !isPlaceholderValue(settings.logoFooterUrl)
+    (settings.logoIconUrl && !isPlaceholderValue(settings.logoIconUrl)
+      ? settings.logoIconUrl
+      : settings.logoFooterUrl && !isPlaceholderValue(settings.logoFooterUrl)
       ? settings.logoFooterUrl
       : settings.logoUrl && !isPlaceholderValue(settings.logoUrl)
       ? settings.logoUrl
@@ -396,8 +400,18 @@ export function Footer({ settings, latestPost }: FooterProps) {
           </div>
         )}
 
-        {/* Bottom Legal Row + Copyright */}
+        {/* Bottom Legal Row + Local London NAP & Copyright */}
         <div className="pt-6 border-t border-[var(--line)] space-y-3 text-[12px] text-[#9aa0a6]">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2 border-b border-white/5 text-[#cccccc]">
+            <div>
+              <strong className="text-white">{profile.businessName}</strong> —{' '}
+              <span>{profile.addressDisplay}</span>
+            </div>
+            <div className="text-[#b8bdc4]">
+              In-Store Pickup ({profile.postalCode}) &middot; Fast Delivery Across All of London &amp; UK
+            </div>
+          </div>
+
           {(legalName || companyNo || vatNo || policyLinks.length > 0) && (
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
               <div className="space-y-0.5">

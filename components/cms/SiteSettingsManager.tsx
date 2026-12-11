@@ -810,7 +810,9 @@ export function SiteSettingsManager() {
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-2">
           <div>
-            <label className="block text-xs font-bold text-slate-700 mb-1">Logo URL (SVG/PNG)</label>
+            <label className="block text-xs font-bold text-slate-700 mb-1">
+              Navbar &amp; Sticky Navbar Logo (SVG/PNG)
+            </label>
             <div className="flex gap-2">
               <input
                 type="text"
@@ -832,7 +834,7 @@ export function SiteSettingsManager() {
                     try {
                       const url = await uploadSingleImage(f);
                       setSettings((prev) => ({ ...prev, logoUrl: url }));
-                      showToast('success', 'Logo uploaded.');
+                      showToast('success', 'Navbar & sticky navbar logo uploaded.');
                     } catch (err: any) {
                       showToast('error', err.message);
                     }
@@ -842,7 +844,9 @@ export function SiteSettingsManager() {
             </div>
           </div>
           <div>
-            <label className="block text-xs font-bold text-slate-700 mb-1">Sticky Nav Icon URL (Square)</label>
+            <label className="block text-xs font-bold text-slate-700 mb-1">
+              Footer Logo (SVG/PNG)
+            </label>
             <div className="flex gap-2">
               <input
                 type="text"
@@ -864,7 +868,7 @@ export function SiteSettingsManager() {
                     try {
                       const url = await uploadSingleImage(f);
                       setSettings((prev) => ({ ...prev, logoIconUrl: url }));
-                      showToast('success', 'Sticky icon uploaded.');
+                      showToast('success', 'Footer logo uploaded.');
                     } catch (err: any) {
                       showToast('error', err.message);
                     }
@@ -1454,17 +1458,19 @@ export function SiteSettingsManager() {
               onChange={(e) =>
                 setSettings({ ...settings, seo: { ...settings.seo, metaTitle: e.target.value } })
               }
+              placeholder="Sign Today | Fast Signage, Banners & Large-Format Printing in London (E7 8JF)"
               className="w-full h-10 px-3 rounded-xl border border-slate-200 text-xs"
             />
           </div>
           <div>
-            <label className="block text-xs font-bold text-slate-700 mb-1">Service Area</label>
+            <label className="block text-xs font-bold text-slate-700 mb-1">Service Area (GEO / Local SEO)</label>
             <input
               type="text"
               value={settings.seo?.serviceArea || ''}
               onChange={(e) =>
                 setSettings({ ...settings, seo: { ...settings.seo, serviceArea: e.target.value } })
               }
+              placeholder="In-store pickup at 75 Green Street, London E7 8JF & fast delivery across all of London"
               className="w-full h-10 px-3 rounded-xl border border-slate-200 text-xs"
             />
           </div>
@@ -1476,18 +1482,88 @@ export function SiteSettingsManager() {
               onChange={(e) =>
                 setSettings({ ...settings, seo: { ...settings.seo, metaDescription: e.target.value } })
               }
+              placeholder="Fast large-format signage, banners & displays from 75 Green Street, London E7 8JF..."
               className="w-full p-2.5 rounded-xl border border-slate-200 text-xs"
             />
           </div>
           <div>
-            <label className="block text-xs font-bold text-slate-700 mb-1">llms.txt Business Summary</label>
+            <label className="block text-xs font-bold text-slate-700 mb-1">
+              llms.txt AI Summary (ChatGPT, Gemini, Perplexity)
+            </label>
             <textarea
               rows={2}
               value={settings.seo?.llmsSummary || ''}
               onChange={(e) =>
                 setSettings({ ...settings, seo: { ...settings.seo, llmsSummary: e.target.value } })
               }
+              placeholder="Leave blank to auto-generate rich London E7 8JF pickup & fast delivery summary..."
               className="w-full p-2.5 rounded-xl border border-slate-200 text-xs"
+            />
+          </div>
+          <div className="md:col-span-2">
+            <label className="block text-xs font-bold text-slate-700 mb-1">
+              SEO Keywords (comma-separated)
+            </label>
+            <input
+              type="text"
+              value={settings.seo?.keywords || ''}
+              onChange={(e) =>
+                setSettings({ ...settings, seo: { ...settings.seo, keywords: e.target.value } })
+              }
+              placeholder="signage printing London, banner printing East London, 75 Green Street E7 8JF, fast London banner delivery..."
+              className="w-full h-10 px-3 rounded-xl border border-slate-200 text-xs"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-bold text-slate-700 mb-1">
+              Latitude (GeoCoordinates)
+            </label>
+            <input
+              type="text"
+              value={settings.seo?.geoLat || ''}
+              onChange={(e) =>
+                setSettings({ ...settings, seo: { ...settings.seo, geoLat: e.target.value } })
+              }
+              placeholder="51.5367"
+              className="w-full h-10 px-3 rounded-xl border border-slate-200 text-xs"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-bold text-slate-700 mb-1">
+              Longitude (GeoCoordinates)
+            </label>
+            <input
+              type="text"
+              value={settings.seo?.geoLng || ''}
+              onChange={(e) =>
+                setSettings({ ...settings, seo: { ...settings.seo, geoLng: e.target.value } })
+              }
+              placeholder="0.0272"
+              className="w-full h-10 px-3 rounded-xl border border-slate-200 text-xs"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-bold text-slate-700 mb-1">Google Review / Business Profile URL</label>
+            <input
+              type="text"
+              value={settings.seo?.googleReviewUrl || ''}
+              onChange={(e) =>
+                setSettings({ ...settings, seo: { ...settings.seo, googleReviewUrl: e.target.value } })
+              }
+              placeholder="https://g.page/r/..."
+              className="w-full h-10 px-3 rounded-xl border border-slate-200 text-xs"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-bold text-slate-700 mb-1">Trustpilot Profile URL</label>
+            <input
+              type="text"
+              value={settings.seo?.trustpilotUrl || ''}
+              onChange={(e) =>
+                setSettings({ ...settings, seo: { ...settings.seo, trustpilotUrl: e.target.value } })
+              }
+              placeholder="https://uk.trustpilot.com/review/..."
+              className="w-full h-10 px-3 rounded-xl border border-slate-200 text-xs"
             />
           </div>
         </div>

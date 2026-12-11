@@ -1,24 +1,68 @@
-﻿import React from 'react';
+import React from 'react';
 import type { Metadata } from 'next';
 import { getReviews } from '@/lib/db';
+import { getSiteSettingsServer } from '@/lib/db.server';
+import {
+  getBreadcrumbSchema,
+  getLocalBusinessSchema,
+  resolvePublicSiteUrl,
+} from '@/lib/geo-aeo-schemas';
 import { Star } from 'lucide-react';
 
 export const revalidate = 60;
 
 export const metadata: Metadata = {
-  title: 'Customer Reviews',
-  description: 'Verified trade customer reviews and testimonials for Sign Today.',
+  title: 'Customer Reviews | Sign Today London (E7 8JF)',
+  description:
+    'Verified customer reviews for Sign Today — large-format signage, banners, displays, in-store pickup at 75 Green Street E7 8JF and fast London delivery.',
+  alternates: { canonical: '/reviews' },
 };
 
 export default async function ReviewsPage() {
-  const reviews = await getReviews().catch(() => []);
+  const [reviews, settings] = await Promise.all([
+    getReviews().catch(() => []),
+    getSiteSettingsServer().catch(() => undefined),
+  ]);
+
+  const baseUrl = resolvePublicSiteUrl();
+  const reviewSchemas = reviews
+    .filter((r) => r && r.review && r.author)
+    .slice(0, 30)
+    .map((r) => ({
+      '@type': 'Review',
+      itemReviewed: { '@id': `${baseUrl}/#business` },
+      author: { '@type': 'Person', name: r.author },
+      reviewRating: {
+        '@type': 'Rating',
+        ratingValue: r.rating || 5,
+        bestRating: 5,
+        worstRating: 1,
+      },
+      reviewBody: r.review,
+    }));
+
+  const reviewsGraph = {
+    '@context': 'https://schema.org',
+    '@graph': [
+      getLocalBusinessSchema(settings, { reviews }),
+      ...reviewSchemas,
+      getBreadcrumbSchema([
+        { name: 'Home', path: '/' },
+        { name: 'Customer Reviews', path: '/reviews' },
+      ]),
+    ],
+  };
 
   return (
     <div className="space-y-4">
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(reviewsGraph) }}
+      />
       <div className="bg-[var(--bg-card-2)] border border-white/10 p-5 space-y-1.5">
         <h1 className="text-2xl sm:text-3xl font-black text-white">Customer Reviews</h1>
         <p className="text-sm text-[var(--text-muted)]">
-          Feedback from trade customers, sign makers, and print resellers.
+          Feedback from trade customers, London businesses, sign makers, and print resellers.
         </p>
       </div>
 
